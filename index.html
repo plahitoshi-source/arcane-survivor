@@ -1,0 +1,3555 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Arcane Survivor - เอาชีวิตรอดฝ่าดงมอนสเตอร์</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #050811;
+            --panel-bg: linear-gradient(165deg, rgba(17, 25, 45, 0.94) 0%, rgba(9, 14, 28, 0.97) 100%);
+            --card-bg: linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.9) 100%);
+            --accent-cyan: #38bdf8;
+            --accent-purple: #c084fc;
+            --accent-gold: #fbbf24;
+            --accent-red: #fb7185;
+            --accent-green: #34d399;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Kanit', sans-serif;
+        }
+
+        /* Custom sleek scrollbar inside modals */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.35);
+            border-radius: 10px;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Top HUD */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 12px 18px;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 10;
+        }
+
+        .xp-bar-wrapper {
+            width: 100%;
+            height: 16px;
+            background: rgba(9, 14, 28, 0.88);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 999px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75), 0 2px 12px rgba(56, 189, 248, 0.2);
+            backdrop-filter: blur(8px);
+        }
+
+        #xp-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #0284c7 0%, #38bdf8 50%, #c084fc 100%);
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
+            transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+            position: relative;
+        }
+
+        .xp-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 11px;
+            font-weight: 700;
+            color: #fff;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+            letter-spacing: 0.8px;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .stat-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .badge {
+            background: rgba(15, 23, 42, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 6px 14px;
+            border-radius: 14px;
+            font-size: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .timer-badge {
+            font-size: 19px;
+            font-weight: 800;
+            color: #fde047;
+            background: linear-gradient(180deg, rgba(30, 27, 46, 0.88), rgba(15, 23, 42, 0.92));
+            border: 1px solid rgba(251, 191, 36, 0.4);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4), 0 0 15px rgba(251, 191, 36, 0.15);
+            letter-spacing: 1.5px;
+            padding: 5px 18px;
+        }
+
+        .hp-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(15, 23, 42, 0.78);
+            padding: 6px 13px;
+            border-radius: 14px;
+            border: 1px solid rgba(251, 113, 133, 0.35);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .hp-bar-bg {
+            width: 112px;
+            height: 11px;
+            background: rgba(9, 14, 28, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        #hp-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #e11d48, #fb7185);
+            box-shadow: 0 0 8px rgba(244, 63, 94, 0.6);
+            transition: width 0.12s ease-out;
+        }
+
+        #hp-text {
+            font-size: 13px;
+            font-weight: 700;
+            min-width: 56px;
+            text-align: right;
+            color: #ffe4e6;
+        }
+
+        .icon-btn {
+            pointer-events: auto;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #fff;
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 17px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .icon-btn:hover {
+            border-color: var(--accent-cyan);
+            background: rgba(30, 41, 59, 0.95);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(56, 189, 248, 0.25);
+        }
+
+        .icon-btn:active {
+            transform: scale(0.94);
+        }
+
+        /* Active Skills Bar */
+        #active-skills {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .skill-chip {
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 10px;
+            padding: 4px 9px;
+            font-size: 12px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .skill-chip span.lvl {
+            color: var(--accent-gold);
+            font-weight: 800;
+            font-size: 11px;
+        }
+
+        /* Boss Warning Banner */
+        #boss-banner {
+            position: absolute;
+            top: 22%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.85);
+            background: linear-gradient(90deg, transparent 0%, rgba(190, 18, 60, 0.92) 25%, rgba(225, 29, 72, 0.95) 50%, rgba(190, 18, 60, 0.92) 75%, transparent 100%);
+            border-top: 1px solid rgba(253, 224, 71, 0.6);
+            border-bottom: 1px solid rgba(253, 224, 71, 0.6);
+            padding: 14px 48px;
+            text-align: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: all 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 15;
+            width: 100%;
+        }
+
+        #boss-banner.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        #boss-banner h2 {
+            font-size: 26px;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 0 0 18px rgba(253, 224, 71, 0.8), 0 2px 6px #000;
+            letter-spacing: 2px;
+        }
+
+        /* Overlays & Modals */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at center, rgba(12, 19, 36, 0.72) 0%, rgba(4, 7, 15, 0.92) 100%);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 30;
+            transition: opacity 0.25s ease;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .modal-card {
+            background: var(--panel-bg);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 26px;
+            padding: 22px 24px;
+            max-width: 650px;
+            width: 100%;
+            max-height: 92vh;
+            overflow-y: auto;
+            text-align: center;
+            position: relative;
+            box-shadow:
+                0 25px 60px rgba(0, 0, 0, 0.85),
+                0 0 35px rgba(56, 189, 248, 0.14),
+                inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            animation: popIn 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .menu-tabs {
+            display: flex;
+            gap: 6px;
+            justify-content: center;
+            margin-bottom: 16px;
+            background: rgba(7, 11, 22, 0.85);
+            padding: 5px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6);
+        }
+
+        .tab-btn {
+            flex: 1;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 14px;
+            font-weight: 600;
+            padding: 9px 12px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.22s ease;
+        }
+
+        .tab-btn:hover:not(.active) {
+            color: #e2e8f0;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.9), rgba(139, 92, 246, 0.9));
+            border-color: rgba(255, 255, 255, 0.22);
+            color: #fff;
+            font-weight: 700;
+            box-shadow: 0 4px 15px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.93) translateY(14px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .title-glow {
+            font-family: 'Cinzel', 'Kanit', sans-serif;
+            font-size: clamp(26px, 5vw, 40px);
+            font-weight: 900;
+            background: linear-gradient(135deg, #7dd3fc 0%, #ffffff 48%, #e879f9 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 12px rgba(56, 189, 248, 0.35));
+            margin-bottom: 6px;
+            line-height: 1.2;
+            letter-spacing: 1px;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 15px;
+            margin-bottom: 18px;
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, #0284c7 0%, #6366f1 50%, #a855f7 100%);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: white;
+            font-size: 19px;
+            font-weight: 700;
+            padding: 14px 36px;
+            border-radius: 16px;
+            cursor: pointer;
+            box-shadow:
+                0 8px 24px rgba(99, 102, 241, 0.42),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            letter-spacing: 0.4px;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+            box-shadow:
+                0 12px 28px rgba(168, 85, 247, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .primary-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        /* Character Selection Grid */
+        .char-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .char-card {
+            background: var(--card-bg);
+            border: 1.5px solid rgba(255, 255, 255, 0.1);
+            border-radius: 18px;
+            padding: 12px 12px;
+            cursor: pointer;
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            text-align: center;
+            position: relative;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .char-card:hover {
+            border-color: rgba(56, 189, 248, 0.55);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 0 15px rgba(56, 189, 248, 0.15);
+        }
+
+        .char-card.selected {
+            border-color: var(--accent-gold);
+            background: linear-gradient(180deg, rgba(251, 191, 36, 0.16) 0%, rgba(15, 23, 42, 0.94) 100%);
+            box-shadow:
+                0 6px 22px rgba(251, 191, 36, 0.24),
+                inset 0 1px 0 rgba(253, 224, 71, 0.35);
+        }
+
+        .char-card.locked {
+            border-color: rgba(255, 255, 255, 0.06);
+            background: rgba(9, 14, 26, 0.85);
+            opacity: 0.82;
+        }
+
+        .char-card.locked:hover {
+            border-color: rgba(251, 191, 36, 0.6);
+            opacity: 0.95;
+        }
+
+        .unlock-pill {
+            display: inline-block;
+            margin-top: 6px;
+            padding: 3px 11px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            background: rgba(251, 191, 36, 0.14);
+            color: var(--accent-gold);
+            border: 1px solid rgba(251, 191, 36, 0.4);
+        }
+
+        .unlock-pill.can-buy {
+            background: linear-gradient(90deg, #f59e0b, #fbbf24);
+            color: #0f172a;
+            border-color: #fef08a;
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.5);
+        }
+
+        .gold-wallet-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(90deg, rgba(251, 191, 36, 0.15), rgba(245, 158, 11, 0.08));
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            padding: 5px 16px;
+            border-radius: 999px;
+            font-size: 15px;
+            font-weight: 700;
+            color: #fde047;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        }
+
+        .meta-shop {
+            background: rgba(9, 14, 28, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 18px;
+            padding: 12px;
+            margin-bottom: 14px;
+            text-align: left;
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.35);
+        }
+
+        .meta-shop-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--accent-cyan);
+            margin-bottom: 9px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            letter-spacing: 0.3px;
+        }
+
+        .meta-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .meta-item {
+            background: var(--card-bg);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 10px 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        }
+
+        .meta-item:hover {
+            border-color: var(--accent-gold);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(251, 191, 36, 0.18);
+        }
+
+        .meta-item.maxed {
+            border-color: rgba(52, 211, 153, 0.45);
+            opacity: 0.78;
+            cursor: default;
+        }
+
+        .char-avatar {
+            width: 54px;
+            height: 54px;
+            margin: 0 auto 6px;
+            border-radius: 14px;
+            background: radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(15, 23, 42, 0.8) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        .char-name {
+            font-size: 15px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 2px;
+        }
+
+        .char-weapon {
+            font-size: 11.5px;
+            color: var(--accent-cyan);
+            font-weight: 500;
+            margin-bottom: 3px;
+        }
+
+        .char-bonus {
+            font-size: 11.5px;
+            color: var(--text-muted);
+            line-height: 1.35;
+        }
+
+        .hero-lvl-btn {
+            margin-top: 7px;
+            width: 100%;
+            background: linear-gradient(90deg, rgba(14, 165, 233, 0.24), rgba(168, 85, 247, 0.28));
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            color: #fff;
+            font-size: 11.5px;
+            font-weight: 700;
+            padding: 5px 8px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.18s;
+        }
+
+        .hero-lvl-btn:hover {
+            border-color: var(--accent-gold);
+            background: rgba(251, 191, 36, 0.25);
+        }
+
+        .hero-lvl-btn.maxed {
+            border-color: var(--accent-green);
+            color: var(--accent-green);
+            cursor: default;
+        }
+
+        /* Map / Biome Selector */
+        .map-section {
+            margin-bottom: 12px;
+            text-align: left;
+        }
+
+        .map-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .map-card {
+            background: var(--card-bg);
+            border: 1.5px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 10px 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        }
+
+        .map-card:hover {
+            border-color: rgba(56, 189, 248, 0.55);
+            transform: translateY(-2px);
+        }
+
+        .map-card.selected {
+            border-color: var(--accent-cyan);
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.18), rgba(15, 23, 42, 0.95));
+            box-shadow: 0 4px 16px rgba(56, 189, 248, 0.25);
+        }
+
+        .map-card.locked {
+            opacity: 0.82;
+        }
+
+        /* Level Up Cards */
+        .upgrade-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .upgrade-card {
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.88) 0%, rgba(12, 18, 34, 0.96) 100%);
+            border: 1.5px solid rgba(56, 189, 248, 0.28);
+            border-radius: 20px;
+            padding: 18px 14px;
+            cursor: pointer;
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        .upgrade-card:hover {
+            border-color: var(--accent-gold);
+            transform: translateY(-5px);
+            box-shadow: 0 14px 30px rgba(251, 191, 36, 0.25), inset 0 1px 0 rgba(253, 224, 71, 0.3);
+            background: linear-gradient(180deg, rgba(45, 58, 84, 0.95) 0%, rgba(18, 26, 48, 0.98) 100%);
+        }
+
+        .upgrade-card:active {
+            transform: scale(0.97);
+        }
+
+        .card-icon {
+            font-size: 38px;
+            width: 62px;
+            height: 62px;
+            border-radius: 18px;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, rgba(15, 23, 42, 0.6) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .card-tag {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 999px;
+            margin-bottom: 8px;
+            letter-spacing: 0.3px;
+        }
+
+        .tag-new {
+            background: rgba(52, 211, 153, 0.18);
+            color: var(--accent-green);
+            border: 1px solid rgba(52, 211, 153, 0.45);
+        }
+
+        .tag-up {
+            background: rgba(251, 191, 36, 0.18);
+            color: var(--accent-gold);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+        }
+
+        .tag-evo {
+            background: linear-gradient(90deg, #f43f5e, #fbbf24);
+            color: #0f172a;
+            font-weight: 800;
+            box-shadow: 0 0 14px rgba(251, 191, 36, 0.7);
+        }
+
+        .upgrade-card.evo-card {
+            border: 2px solid #fbbf24;
+            background: linear-gradient(180deg, rgba(112, 26, 117, 0.55) 0%, rgba(15, 23, 42, 0.96) 100%);
+            box-shadow: 0 0 26px rgba(251, 191, 36, 0.35), inset 0 1px 0 rgba(253, 224, 71, 0.4);
+        }
+
+        .skill-chip.evo-chip {
+            border-color: #fbbf24;
+            background: linear-gradient(90deg, rgba(168, 85, 247, 0.42), rgba(15, 23, 42, 0.92));
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.3);
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 5px;
+        }
+
+        .card-desc {
+            font-size: 12.5px;
+            color: #cbd5e1;
+            line-height: 1.45;
+        }
+
+        /* Summary Grid */
+        .summary-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 16px 0;
+        }
+
+        .summary-item {
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 12px 10px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .summary-label {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-bottom: 3px;
+        }
+
+        .summary-val {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--accent-cyan);
+        }
+
+        @media (max-width: 600px) {
+            .upgrade-grid {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+            .upgrade-card {
+                flex-direction: row;
+                text-align: left;
+                padding: 12px 14px;
+                gap: 12px;
+            }
+            .card-icon {
+                font-size: 28px;
+                width: 50px;
+                height: 50px;
+                flex-shrink: 0;
+                margin-bottom: 0;
+            }
+            .card-tag {
+                position: absolute;
+                top: 8px;
+                right: 10px;
+                margin-bottom: 0;
+            }
+            .modal-card {
+                padding: 18px 14px;
+                max-height: 92vh;
+                overflow-y: auto;
+            }
+            .badge {
+                padding: 4px 10px;
+                font-size: 13px;
+            }
+            .timer-badge {
+                font-size: 16px;
+                padding: 4px 12px;
+            }
+            .hp-bar-bg {
+                width: 78px;
+            }
+            .char-grid {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+            .meta-grid, .map-grid {
+                grid-template-columns: 1fr;
+            }
+            .char-card {
+                display: flex;
+                align-items: center;
+                text-align: left;
+                padding: 10px 12px;
+                gap: 12px;
+            }
+            .char-avatar {
+                margin: 0;
+                width: 46px;
+                height: 46px;
+                flex-shrink: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+        <div class="xp-bar-wrapper">
+            <div id="xp-fill"></div>
+            <div class="xp-text" id="xp-text">LV. 1 (0 / 10 XP)</div>
+        </div>
+
+        <div class="stats-row">
+            <div class="stat-group">
+                <div class="hp-container">
+                    <span>❤️</span>
+                    <div class="hp-bar-bg">
+                        <div id="hp-fill"></div>
+                    </div>
+                    <span id="hp-text">100/100</span>
+                </div>
+                <div class="badge" title="จำนวนศัตรูที่กำจัดได้">
+                    <span>💀</span>
+                    <span id="kill-count">0</span>
+                </div>
+                <div class="badge" title="เหรียญทองที่เก็บได้ในรอบนี้" style="border-color: rgba(255, 215, 0, 0.4); color: #ffd700;">
+                    <span>🪙</span>
+                    <span id="run-gold">0</span>
+                </div>
+            </div>
+
+            <div class="badge timer-badge" id="timer-display">00:00</div>
+
+            <div class="stat-group">
+                <button class="icon-btn" id="btn-comfort" title="โหมดสบายตา (ลดเอฟเฟกต์/ตัวเลข)">👁️</button>
+                <button class="icon-btn" id="btn-mute" title="เปิด/ปิดเสียง">🔊</button>
+                <button class="icon-btn" id="btn-pause" title="หยุดชั่วคราว">⏸️</button>
+            </div>
+        </div>
+
+        <div id="active-skills"></div>
+    </div>
+
+    <!-- Boss Warning -->
+    <div id="boss-banner">
+        <h2>⚠️ บอสปรากฏตัวแล้ว! ⚠️</h2>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <div class="modal-card">
+            <div class="title-glow" style="font-size: clamp(24px, 4.5vw, 36px);">ARCANE SURVIVOR</div>
+
+            <div style="display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+                <div class="gold-wallet-bar" style="margin-bottom: 0; padding: 4px 14px; font-size: 15px;">
+                    <span>🪙 เหรียญทองสะสม:</span>
+                    <span id="wallet-gold-display">0</span>
+                </div>
+                <span id="shop-feedback" style="color: #ffd700; font-size: 12px; font-weight: 700;"></span>
+            </div>
+
+            <!-- Page Navigation Tabs -->
+            <div class="menu-tabs">
+                <button type="button" class="tab-btn active" id="tab-play-btn">⚔️ เลือกฮีโร่ & เริ่มเกม</button>
+                <button type="button" class="tab-btn" id="tab-shop-btn">🏛️ อัปเกรด & ซื้อแผนที่</button>
+            </div>
+
+            <!-- PAGE 1: Quick Hero Select & Start -->
+            <div id="menu-page-play">
+                <div class="char-grid" id="char-selector" style="margin-bottom: 12px;"></div>
+
+                <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(0,240,255,0.25); border-radius: 12px; padding: 8px 12px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
+                    <span>🗺️ แผนที่ปัจจุบัน: <strong id="current-map-label" style="color: #00f0ff;">ป่าอาร์เคน 🌲</strong></span>
+                    <button type="button" id="btn-goto-maps" style="background: rgba(0,240,255,0.15); border: 1px solid rgba(0,240,255,0.4); color: #00f0ff; padding: 3px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">เปลี่ยนด่าน ➔</button>
+                </div>
+
+                <button class="primary-btn" id="btn-start" style="width: 100%; justify-content: center; padding: 13px 24px; font-size: 19px;">
+                    <span>เริ่มเกม (Start)</span>
+                    <span>⚔️</span>
+                </button>
+            </div>
+
+            <!-- PAGE 2: Upgrade Heroes, Buy Maps & Meta Shop -->
+            <div id="menu-page-shop" class="hidden">
+                <!-- Map / Biome Selector -->
+                <div class="map-section">
+                    <div class="meta-shop-title">
+                        <span>🗺️ ซื้อและเลือกแผนที่ผจญภัย (ด่านยิ่งโหด ทองยิ่งคูณเยอะ!)</span>
+                    </div>
+                    <div class="map-grid" id="map-selector"></div>
+                </div>
+
+                <!-- Hero Level-Up & Unlock List -->
+                <div class="meta-shop" style="margin-bottom: 10px;">
+                    <div class="meta-shop-title">
+                        <span>🦸 อัปเกรดเลเวลฮีโร่ & ปลดล็อกตัวละคร</span>
+                    </div>
+                    <div class="char-grid" id="hero-upgrade-grid" style="margin-bottom: 0;"></div>
+                </div>
+
+                <!-- Permanent Meta Upgrades -->
+                <div class="meta-shop" style="margin-bottom: 12px;">
+                    <div class="meta-shop-title">
+                        <span>🏛️ อัปเกรดพลังส่วนกลาง (ติดตัวทุกอาชีพ)</span>
+                    </div>
+                    <div class="meta-grid" id="meta-shop-grid"></div>
+                </div>
+
+                <button type="button" class="primary-btn" id="btn-back-to-play" style="width: 100%; justify-content: center; padding: 10px 20px; font-size: 16px;">
+                    <span>⬅️ กลับหน้าเลือกตัวละครและเริ่มเกม</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Level Up Modal -->
+    <div id="levelup-modal" class="overlay hidden">
+        <div class="modal-card">
+            <h2 class="title-glow" style="font-size: 30px;">✨ เลเวลอัป! เลือกพลังอัปเกรด ✨</h2>
+            <p class="subtitle" style="margin-bottom: 10px;">เลือก 1 สกิลเพื่อเสริมความแข็งแกร่ง</p>
+            <div class="upgrade-grid" id="upgrade-options"></div>
+        </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pause-modal" class="overlay hidden">
+        <div class="modal-card" style="max-width: 400px;">
+            <h2 class="title-glow" style="font-size: 32px;">พักชั่วคราว</h2>
+            <p class="subtitle">เกมหยุดชั่วคราว กดปุ่มด้านล่างเพื่อลุยต่อ</p>
+            <button class="primary-btn" id="btn-resume">เล่นต่อ (Resume) ▶️</button>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameover-screen" class="overlay hidden">
+        <div class="modal-card">
+            <h2 class="title-glow" id="gameover-title" style="background: linear-gradient(135deg, #ff3366, #ff9966); -webkit-background-clip: text;">จบเกม! สรุปผลการต่อสู้</h2>
+            <p class="subtitle" style="margin-bottom: 10px;">ได้รับเหรียญทองเข้ากระเป๋าเรียบร้อยแล้ว!</p>
+
+            <div class="summary-stats" style="grid-template-columns: repeat(2, 1fr); margin: 14px 0;">
+                <div class="summary-item">
+                    <div class="summary-label">เวลารอดชีวิต</div>
+                    <div class="summary-val" id="end-time">00:00</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">กำจัดศัตรู</div>
+                    <div class="summary-val" id="end-kills" style="color: var(--accent-red);">0</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-label">เลเวลสูงสุด</div>
+                    <div class="summary-val" id="end-level" style="color: var(--accent-cyan);">1</div>
+                </div>
+                <div class="summary-item" style="border-color: rgba(255, 215, 0, 0.4);">
+                    <div class="summary-label">เหรียญทองที่ได้รับ</div>
+                    <div class="summary-val" id="end-gold" style="color: var(--accent-gold);">+0 🪙</div>
+                </div>
+            </div>
+
+            <div id="unlock-notify-box" class="hidden" style="background: rgba(255, 215, 0, 0.15); border: 1px solid #ffd700; border-radius: 12px; padding: 10px; margin-bottom: 14px; color: #ffd700; font-weight: 700; font-size: 14px;">
+                🎉 คุณมีเหรียญทองพอปลดล็อกตัวละครใหม่แล้ว!
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                <button class="primary-btn" id="btn-home" style="background: linear-gradient(135deg, #f59e0b, #d97706); padding: 12px 24px; font-size: 17px;">
+                    <span>🏛️ ปลดล็อก / อัปเกรด</span>
+                </button>
+                <button class="primary-btn" id="btn-restart" style="padding: 12px 28px; font-size: 17px;">
+                    <span>เล่นอีกครั้ง 🔄</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ==========================================
+ * SOUND EFFECTS (Web Audio API Synth)
+ * ==========================================
+ */
+const sfx = {
+    ctx: null,
+    muted: false,
+    lastHitTime: 0,
+    lastGemTime: 0,
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    },
+    toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+    },
+    playTone(freq, type, duration, vol = 0.08, endFreq = null) {
+        if (this.muted || !this.ctx) return;
+        try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            if (endFreq) {
+                osc.frequency.exponentialRampToValueAtTime(endFreq, this.ctx.currentTime + duration);
+            }
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+    },
+    playShoot() { this.playTone(520, 'triangle', 0.08, 0.04, 240); },
+    playHit() {
+        const now = performance.now();
+        if (now - this.lastHitTime < 50) return;
+        this.lastHitTime = now;
+        this.playTone(150, 'sawtooth', 0.06, 0.03, 70);
+    },
+    playGem() {
+        const now = performance.now();
+        if (now - this.lastGemTime < 45) return;
+        this.lastGemTime = now;
+        this.playTone(880, 'sine', 0.1, 0.05, 1320);
+    },
+    playLightning() { this.playTone(980, 'square', 0.14, 0.04, 190); },
+    playPlayerHurt() { this.playTone(130, 'sawtooth', 0.22, 0.1, 55); },
+    playLevelUp() {
+        this.playTone(440, 'triangle', 0.12, 0.08);
+        setTimeout(() => this.playTone(554, 'triangle', 0.12, 0.08), 80);
+        setTimeout(() => this.playTone(659, 'triangle', 0.22, 0.09), 160);
+    },
+    playGameOver() {
+        this.playTone(320, 'sawtooth', 0.25, 0.08, 220);
+        setTimeout(() => this.playTone(210, 'sawtooth', 0.4, 0.08, 110), 200);
+    }
+};
+
+/**
+ * ==========================================
+ * UPGRADE POOL & WEAPON EVOLUTIONS
+ * ==========================================
+ */
+const UPGRADE_POOL = [
+    {
+        id: 'magic_bolt',
+        name: 'กระสุนเวทอาร์เคน',
+        icon: '🔮',
+        maxLevel: 6,
+        getDesc: (lvl) => lvl === 0 ? 'ยิงกระสุนเวทใส่ศัตรูที่ใกล้ที่สุดอัตโนมัติ' : `เพิ่มจำนวนกระสุนเป็น ${lvl + 1} นัด และยิงรัวขึ้น`
+    },
+    {
+        id: 'fireballs',
+        name: 'วงแหวนเพลิงหมุนรอบตัว',
+        icon: '🔥',
+        maxLevel: 6,
+        getDesc: (lvl) => lvl === 0 ? 'เสกลูกไฟหมุนรอบตัวเผาผลาญศัตรูที่เข้าใกล้' : `เพิ่มลูกไฟเป็น ${lvl + 1} ลูก และหมุนเร็วขึ้น`
+    },
+    {
+        id: 'lightning',
+        name: 'สายฟ้าฟาดชิ่งศัตรู',
+        icon: '⚡',
+        maxLevel: 6,
+        getDesc: (lvl) => lvl === 0 ? 'ฟาดสายฟ้าใส่ศัตรูและชิ่งต่อไปยังตัวใกล้เคียง' : `ชิ่งได้สูงสุด ${2 + (lvl + 1) * 2} เป้าหมาย แรงขึ้น`
+    },
+    {
+        id: 'aura',
+        name: 'ออร่าพลังทำลาย',
+        icon: '🌀',
+        maxLevel: 6,
+        getDesc: (lvl) => lvl === 0 ? 'สร้างสนามพลังรอบตัว สร้างความเสียหายต่อเนื่อง' : 'ขยายรัศมีออร่ากว้างขึ้นและสร้างดาเมจแรงขึ้น'
+    },
+    {
+        id: 'scythe',
+        name: 'กงจักรเงาสังหาร',
+        icon: '🪃',
+        maxLevel: 6,
+        getDesc: (lvl) => lvl === 0 ? 'ขว้างกงจักรทะลุศัตรูแล้วหมุนวนกลับมาหาตัว' : `ขว้างพร้อมกัน ${lvl + 1} อัน ขนาดใหญ่ขึ้น`
+    },
+    {
+        id: 'speed',
+        name: 'รองเท้าสายลม',
+        icon: '👟',
+        maxLevel: 5,
+        getDesc: () => 'เพิ่มความเร็วในการเคลื่อนที่ +15%'
+    },
+    {
+        id: 'magnet',
+        name: 'แม่เหล็กดูดเพชร',
+        icon: '🧲',
+        maxLevel: 5,
+        getDesc: () => 'ขยายระยะดูดเพชร EXP และเหรียญทอง +42%'
+    },
+    {
+        id: 'vitality',
+        name: 'เกราะและฟื้นฟูเลือด',
+        icon: '💖',
+        maxLevel: 5,
+        getDesc: (lvl) => lvl === 0 ? 'เพิ่มเลือดสูงสุด +45 และฟื้นฟูเลือด +3/วินาที' : 'เพิ่มเลือดสูงสุด +35 และฟื้นฟูเลือด +2/วินาที'
+    },
+    {
+        id: 'class_mage',
+        name: 'ศาสตร์ลับจอมเวท (ข้ามสาย)',
+        icon: '🧙‍♂️',
+        maxLevel: 4,
+        getDesc: () => 'ลดคูลดาวน์อาวุธทุกชนิด -12% และดูดเพชรไกลขึ้น'
+    },
+    {
+        id: 'class_knight',
+        name: 'จิตวิญญาณอัศวิน (ข้ามสาย)',
+        icon: '🛡️',
+        maxLevel: 4,
+        getDesc: () => 'ลดดาเมจที่ได้รับ -13% และระเบิดคลื่นกระแทกเมื่อโดนตี'
+    },
+    {
+        id: 'class_ninja',
+        name: 'ย่างก้าวนินจา (ข้ามสาย)',
+        icon: '🥷',
+        maxLevel: 4,
+        getDesc: () => 'โอกาสติดคริติคอล (ดาเมจ x2.5) +13% และวิ่งไวขึ้น +9%'
+    }
+];
+
+const EVOLUTIONS = [
+    {
+        id: 'evo_magic_bolt',
+        baseWeapon: 'magic_bolt',
+        reqPassive: 'speed',
+        reqPassiveName: 'รองเท้าสายลม 👟',
+        name: 'ปืนกลลำแสงอาร์เคน 🌟',
+        icon: '🌟',
+        desc: 'วิวัฒนาการ! รัวกระสุนเลเซอร์ความเร็วสูง 6 นัดทะลุศัตรู 3 ตัวซ้อน!'
+    },
+    {
+        id: 'evo_fireballs',
+        baseWeapon: 'fireballs',
+        reqPassive: 'vitality',
+        reqPassiveName: 'เกราะและฟื้นฟูเลือด 💖',
+        name: 'พายุเพลิงฟีนิกซ์ 🔥',
+        icon: '☄️',
+        desc: 'วิวัฒนาการ! วงแหวนเพลิงยักษ์ 7 ลูกหมุนด้วยความเร็วสูง เผาทุกอย่างที่ขวางหน้า!'
+    },
+    {
+        id: 'evo_lightning',
+        baseWeapon: 'lightning',
+        reqPassive: 'magnet',
+        reqPassiveName: 'แม่เหล็กดูดเพชร 🧲',
+        name: 'พายุสายฟ้าเทพเจ้า ⛈️',
+        icon: '⛈️',
+        desc: 'วิวัฒนาการ! ฟาดสายฟ้าคู่พร้อมกันและชิ่งต่อเนื่องถึง 12 เป้าหมาย!'
+    },
+    {
+        id: 'evo_aura',
+        baseWeapon: 'aura',
+        reqPassive: 'vitality',
+        reqPassiveName: 'เกราะและฟื้นฟูเลือด 💖',
+        name: 'หลุมดำกลืนวิญญาณ 🌌',
+        icon: '🌌',
+        desc: 'วิวัฒนาการ! สนามแรงโน้มถ่วงขนาดยักษ์ ดูดศัตรูเข้ามาบดขยี้ตรงกลาง!'
+    },
+    {
+        id: 'evo_scythe',
+        baseWeapon: 'scythe',
+        reqPassive: 'speed',
+        reqPassiveName: 'รองเท้าสายลม 👟',
+        name: 'กงจักรจันทราสังหาร 🌙',
+        icon: '🌙',
+        desc: 'วิวัฒนาการ! ขว้างกงจักรสีทองขนาดมหึมา 5 ทิศทางรัว ๆ!'
+    }
+];
+
+const FUSIONS = [
+    {
+        id: 'fusion_starfall',
+        req1: 'magic_bolt',
+        req2: 'lightning',
+        name: 'ฝนดาวตกพิพากษา 🌠',
+        icon: '🌠',
+        desc: 'หลอมรวมขั้นตำนาน! [ปืนกลลำแสง + พายุสายฟ้า] ยิงดาวตกเลเซอร์ถล่มศัตรูพร้อมชิ่งสายฟ้าต่อเนื่อง!'
+    },
+    {
+        id: 'fusion_eclipse',
+        req1: 'fireballs',
+        req2: 'scythe',
+        name: 'กงล้อสุริยันทมิฬ ☀️',
+        icon: '☀️',
+        desc: 'หลอมรวมขั้นตำนาน! [พายุเพลิง + กงจักรจันทรา] ขว้างกงจักรเพลิงยักษ์เผาผลาญทุกอย่างที่พัดผ่าน!'
+    },
+    {
+        id: 'fusion_supernova',
+        req1: 'aura',
+        req2: 'fireballs',
+        name: 'แกนกลางซูเปอร์โนวา 🌋',
+        icon: '🌋',
+        desc: 'หลอมรวมขั้นตำนาน! [หลุมดำ + พายุเพลิง] หลุมดำดูดศัตรูพร้อมระเบิดคลื่นเพลิงรอบทิศทาง!'
+    }
+];
+
+/**
+ * ==========================================
+ * MAPS / BIOMES & HERO UNLOCK SYSTEM
+ * ==========================================
+ */
+const MAPS = [
+    {
+        id: 'forest',
+        name: 'ป่าอาร์เคน 🌲',
+        unlockCost: 0,
+        goldMult: 1.0,
+        enemyScale: 1.0,
+        desc: 'โบนัสทอง x1.0 (ด่านเริ่มต้น)',
+        bg: '#070b14',
+        spotInner: 'rgba(15, 23, 42, 0.45)',
+        spotOuter: 'rgba(5, 8, 17, 0.95)',
+        gridStroke: 'rgba(30, 41, 59, 0.55)',
+        runeStroke: 'rgba(0, 240, 255, 0.08)',
+        crystalFill: 'rgba(139, 92, 246, 0.22)',
+        rockFill: 'rgba(15, 23, 42, 0.75)'
+    },
+    {
+        id: 'volcano',
+        name: 'ภูเขาไฟลาวา 🌋',
+        unlockCost: 200,
+        goldMult: 1.5,
+        enemyScale: 1.25,
+        desc: 'โบนัสทอง x1.5 (ศัตรูแกร่งขึ้น)',
+        bg: '#160705',
+        spotInner: 'rgba(69, 18, 10, 0.45)',
+        spotOuter: 'rgba(18, 4, 2, 0.95)',
+        gridStroke: 'rgba(127, 29, 29, 0.45)',
+        runeStroke: 'rgba(251, 146, 60, 0.14)',
+        crystalFill: 'rgba(239, 68, 68, 0.26)',
+        rockFill: 'rgba(41, 12, 8, 0.8)'
+    },
+    {
+        id: 'ice',
+        name: 'วิหารน้ำแข็ง ❄️',
+        unlockCost: 400,
+        goldMult: 2.0,
+        enemyScale: 1.5,
+        desc: 'โบนัสทอง x2.0 (ระดับท้าทาย)',
+        bg: '#04121e',
+        spotInner: 'rgba(12, 54, 84, 0.45)',
+        spotOuter: 'rgba(3, 12, 22, 0.95)',
+        gridStroke: 'rgba(56, 189, 248, 0.28)',
+        runeStroke: 'rgba(125, 211, 252, 0.14)',
+        crystalFill: 'rgba(56, 189, 248, 0.28)',
+        rockFill: 'rgba(8, 36, 58, 0.8)'
+    }
+];
+
+const HERO_CLASSES = [
+    {
+        id: 'mage',
+        name: 'จอมเวทอาร์เคน',
+        unlockCost: 0,
+        weaponLabel: 'อาวุธ: คทากระสุนเวท 🔮',
+        bonusLabel: 'โบนัส: ดูดเพชรไกล +30% & ฟื้นฟูเลือด',
+        startSkill: 'magic_bolt',
+        maxHp: 140,
+        speed: 225,
+        magnet: 145,
+        appearance: {
+            skin: '#ffdfc4',
+            hair: '#e2e8f0',
+            hairStyle: 'hat',
+            hatColor: '#3b82f6',
+            hatTrim: '#ffd700',
+            outfit: '#1d4ed8',
+            cape: '#60a5fa',
+            weapon: 'staff',
+            eyeColor: '#00f0ff'
+        }
+    },
+    {
+        id: 'knight',
+        name: 'อัศวินเกราะทอง',
+        unlockCost: 120,
+        weaponLabel: 'อาวุธ: วงแหวนดาบเพลิง 🔥',
+        bonusLabel: 'โบนัส: เลือดสูงสุด 185 & เกราะแกร่ง',
+        startSkill: 'fireballs',
+        maxHp: 185,
+        speed: 210,
+        magnet: 115,
+        appearance: {
+            skin: '#f8cfa9',
+            hair: '#f59e0b',
+            hairStyle: 'helm',
+            hatColor: '#cbd5e1',
+            hatTrim: '#fbbf24',
+            outfit: '#94a3b8',
+            cape: '#dc2626',
+            weapon: 'sword',
+            eyeColor: '#1e293b'
+        }
+    },
+    {
+        id: 'ninja',
+        name: 'นินจาเงาจันทร์',
+        unlockCost: 250,
+        weaponLabel: 'อาวุธ: กงจักรเงา 🪃',
+        bonusLabel: 'โบนัส: วิ่งไวขึ้น +22% & หลบพลิ้ว',
+        startSkill: 'scythe',
+        maxHp: 135,
+        speed: 265,
+        magnet: 125,
+        appearance: {
+            skin: '#f5cba7',
+            hair: '#1e293b',
+            hairStyle: 'hood',
+            hatColor: '#1e1b4b',
+            hatTrim: '#ec4899',
+            outfit: '#312e81',
+            cape: '#be185d',
+            weapon: 'kunai',
+            eyeColor: '#f472b6'
+        }
+    },
+    {
+        id: 'stormlord',
+        name: 'เทพเจ้าสายฟ้า (ลับ)',
+        unlockCost: 450,
+        weaponLabel: 'อาวุธ: สายฟ้าเทพเจ้า ⚡',
+        bonusLabel: 'โบนัส: ดาเมจ +20% & ดูดเพชรไกลมาก',
+        startSkill: 'lightning',
+        maxHp: 165,
+        speed: 240,
+        magnet: 160,
+        dmgBonus: 0.2,
+        appearance: {
+            skin: '#fef3c7',
+            hair: '#38bdf8',
+            hairStyle: 'horns',
+            hatColor: '#0284c7',
+            hatTrim: '#ffd700',
+            outfit: '#0369a1',
+            cape: '#fde047',
+            weapon: 'staff',
+            eyeColor: '#fde047'
+        }
+    }
+];
+
+const META_UPGRADES = [
+    { id: 'might', name: 'พลังโจมตี +10%', icon: '⚔️', maxLvl: 5, baseCost: 60 },
+    { id: 'armor', name: 'เลือดสูงสุด +25', icon: '❤️', maxLvl: 5, baseCost: 50 },
+    { id: 'greed', name: 'โบนัสทอง +20%', icon: '🪙', maxLvl: 5, baseCost: 70 }
+];
+
+const SAVE_KEY = 'arcane_survivor_save_v2';
+let saveData = {
+    gold: 0,
+    unlockedHeroes: ['mage'],
+    selectedHero: 'mage',
+    heroLevels: { mage: 1, knight: 1, ninja: 1, stormlord: 1 },
+    unlockedMaps: ['forest'],
+    selectedMap: 'forest',
+    meta: { might: 0, armor: 0, greed: 0 }
+};
+
+function loadSaveData() {
+    try {
+        const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('arcane_survivor_save_v1');
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            saveData = {
+                gold: Number(parsed.gold) || 0,
+                unlockedHeroes: Array.isArray(parsed.unlockedHeroes) ? parsed.unlockedHeroes : ['mage'],
+                selectedHero: parsed.selectedHero || 'mage',
+                heroLevels: Object.assign({ mage: 1, knight: 1, ninja: 1, stormlord: 1 }, parsed.heroLevels || {}),
+                unlockedMaps: Array.isArray(parsed.unlockedMaps) ? parsed.unlockedMaps : ['forest'],
+                selectedMap: parsed.selectedMap || 'forest',
+                meta: Object.assign({ might: 0, armor: 0, greed: 0 }, parsed.meta || {})
+            };
+        }
+    } catch (e) {
+        console.warn('Save load failed', e);
+    }
+    if (!saveData.unlockedHeroes.includes(saveData.selectedHero)) {
+        saveData.selectedHero = 'mage';
+    }
+    if (!saveData.unlockedMaps.includes(saveData.selectedMap)) {
+        saveData.selectedMap = 'forest';
+    }
+    selectedHeroId = saveData.selectedHero;
+    selectedMapId = saveData.selectedMap;
+}
+
+function persistSaveData() {
+    try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+    } catch (e) {
+        console.warn('Save write failed', e);
+    }
+}
+
+let selectedHeroId = 'mage';
+let selectedMapId = 'forest';
+
+/**
+ * ==========================================
+ * MAIN GAME ENGINE
+ * ==========================================
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// UI Elements
+const hudEl = document.getElementById('hud');
+const xpFillEl = document.getElementById('xp-fill');
+const xpTextEl = document.getElementById('xp-text');
+const hpFillEl = document.getElementById('hp-fill');
+const hpTextEl = document.getElementById('hp-text');
+const killCountEl = document.getElementById('kill-count');
+const runGoldEl = document.getElementById('run-gold');
+const timerDisplayEl = document.getElementById('timer-display');
+const activeSkillsEl = document.getElementById('active-skills');
+const bossBannerEl = document.getElementById('boss-banner');
+
+const startScreen = document.getElementById('start-screen');
+const levelupModal = document.getElementById('levelup-modal');
+const upgradeOptionsEl = document.getElementById('upgrade-options');
+const pauseModal = document.getElementById('pause-modal');
+const gameoverScreen = document.getElementById('gameover-screen');
+const charSelectorEl = document.getElementById('char-selector');
+const heroUpgradeGridEl = document.getElementById('hero-upgrade-grid');
+const mapSelectorEl = document.getElementById('map-selector');
+const walletGoldDisplayEl = document.getElementById('wallet-gold-display');
+const metaShopGridEl = document.getElementById('meta-shop-grid');
+const shopFeedbackEl = document.getElementById('shop-feedback');
+const menuPagePlay = document.getElementById('menu-page-play');
+const menuPageShop = document.getElementById('menu-page-shop');
+const tabPlayBtn = document.getElementById('tab-play-btn');
+const tabShopBtn = document.getElementById('tab-shop-btn');
+const currentMapLabelEl = document.getElementById('current-map-label');
+
+function switchMenuTab(tab) {
+    if (tab === 'shop') {
+        menuPagePlay.classList.add('hidden');
+        menuPageShop.classList.remove('hidden');
+        tabPlayBtn.classList.remove('active');
+        tabShopBtn.classList.add('active');
+        renderMetaShop();
+        renderHeroUpgradeGrid();
+        renderMapSelector();
+    } else {
+        menuPageShop.classList.add('hidden');
+        menuPagePlay.classList.remove('hidden');
+        tabShopBtn.classList.remove('active');
+        tabPlayBtn.classList.add('active');
+        initCharSelector();
+        updateCurrentMapLabel();
+    }
+}
+
+function updateCurrentMapLabel() {
+    const m = MAPS.find(x => x.id === selectedMapId) || MAPS[0];
+    if (currentMapLabelEl) {
+        currentMapLabelEl.textContent = `${m.name} (ทอง x${m.goldMult.toFixed(1)})`;
+    }
+}
+
+function showShopFeedback(msg, isError = false) {
+    if (!shopFeedbackEl) return;
+    shopFeedbackEl.textContent = msg;
+    shopFeedbackEl.style.color = isError ? '#ff3366' : '#00ff88';
+    clearTimeout(shopFeedbackEl._timer);
+    shopFeedbackEl._timer = setTimeout(() => {
+        shopFeedbackEl.textContent = '';
+    }, 3000);
+}
+
+// Game State & Core Variables
+let gameState = 'START';
+let lastTime = 0;
+let elapsedTime = 0;
+let nextBossMinute = 1;
+let kills = 0;
+let runGold = 0;
+let screenShake = 0;
+let eyeComfortMode = false;
+
+const keys = {};
+const joystick = { active: false, touchId: null, originX: 0, originY: 0, currX: 0, currY: 0, dx: 0, dy: 0 };
+
+let player = {
+    x: 0, y: 0, radius: 16,
+    hp: 140, maxHp: 140, speed: 225,
+    xp: 0, level: 1, nextXp: 10, pendingLevelUps: 0,
+    magnetRange: 145, regen: 1.5, invulnTimer: 0,
+    dmgMult: 1, goldMult: 1, mapEnemyScale: 1,
+    facingX: 1, facingY: 0, walkCycle: 0, isMoving: false,
+    fireballAngle: 0,
+    skills: {}, evolved: {}, fused: {},
+    appearance: HERO_CLASSES[0].appearance
+};
+
+let enemies = [];
+let projectiles = [];
+let boomerangs = [];
+let lightningBolts = [];
+let gems = [];
+let particles = [];
+let floatingTexts = [];
+let timers = { magic_bolt: 0, lightning: 0, aura: 0, scythe: 0, supernova: 0, spawn: 0 };
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (gameState === 'PLAYING') pauseGame();
+        else if (gameState === 'PAUSED') resumeGame();
+    }
+});
+window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+});
+
+function resetJoystick() {
+    joystick.active = false;
+    joystick.touchId = null;
+    joystick.dx = 0;
+    joystick.dy = 0;
+}
+
+function handleTouchEnd(e) {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joystick.touchId) {
+            resetJoystick();
+            break;
+        }
+    }
+}
+
+canvas.addEventListener('touchstart', (e) => {
+    if (gameState !== 'PLAYING' || joystick.active) return;
+    const t = e.changedTouches[0];
+    joystick.active = true;
+    joystick.touchId = t.identifier;
+    joystick.originX = t.clientX;
+    joystick.originY = t.clientY;
+    joystick.currX = t.clientX;
+    joystick.currY = t.clientY;
+}, { passive: true });
+
+canvas.addEventListener('touchmove', (e) => {
+    if (!joystick.active) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === joystick.touchId) {
+            joystick.currX = t.clientX;
+            joystick.currY = t.clientY;
+            const diffX = joystick.currX - joystick.originX;
+            const diffY = joystick.currY - joystick.originY;
+            const dist = Math.hypot(diffX, diffY);
+            const maxR = 55;
+            if (dist > 6) {
+                const clamped = Math.min(dist, maxR) / maxR;
+                joystick.dx = (diffX / dist) * clamped;
+                joystick.dy = (diffY / dist) * clamped;
+            } else {
+                joystick.dx = 0;
+                joystick.dy = 0;
+            }
+            break;
+        }
+    }
+}, { passive: true });
+
+canvas.addEventListener('touchend', handleTouchEnd);
+canvas.addEventListener('touchcancel', handleTouchEnd);
+
+// Mouse drag support for desktop testing
+canvas.addEventListener('mousedown', (e) => {
+    if (gameState !== 'PLAYING' || e.button !== 0) return;
+    joystick.active = true;
+    joystick.touchId = 'mouse';
+    joystick.originX = e.clientX;
+    joystick.originY = e.clientY;
+    joystick.currX = e.clientX;
+    joystick.currY = e.clientY;
+});
+
+window.addEventListener('mousemove', (e) => {
+    if (!joystick.active || joystick.touchId !== 'mouse') return;
+    joystick.currX = e.clientX;
+    joystick.currY = e.clientY;
+    const diffX = joystick.currX - joystick.originX;
+    const diffY = joystick.currY - joystick.originY;
+    const dist = Math.hypot(diffX, diffY);
+    const maxR = 55;
+    if (dist > 6) {
+        const clamped = Math.min(dist, maxR) / maxR;
+        joystick.dx = (diffX / dist) * clamped;
+        joystick.dy = (diffY / dist) * clamped;
+    } else {
+        joystick.dx = 0;
+        joystick.dy = 0;
+    }
+});
+
+window.addEventListener('mouseup', () => {
+    if (joystick.touchId === 'mouse') {
+        resetJoystick();
+    }
+});
+
+/**
+ * ==========================================
+ * ENEMY SPAWNING & AI
+ * ==========================================
+ */
+function spawnEnemy(type = 'normal') {
+    const angle = Math.random() * Math.PI * 2;
+    const spawnDist = Math.max(canvas.width, canvas.height) * 0.62 + 60;
+    const x = player.x + Math.cos(angle) * spawnDist;
+    const y = player.y + Math.sin(angle) * spawnDist;
+
+    // Enemy Level increases progressively with survival time & player level
+    const baseEnemyLvl = 1 + Math.floor(elapsedTime / 20) + Math.floor((player.level - 1) / 3);
+    const enemyLvl = Math.max(1, baseEnemyLvl + (Math.random() < 0.35 ? 1 : 0));
+    const lvlScale = 1 + (enemyLvl - 1) * 0.28;
+    const dmgScale = 1 + (enemyLvl - 1) * 0.14;
+    const timeScale = (1 + (elapsedTime / 60) * 0.35) * lvlScale * (player.mapEnemyScale || 1);
+
+    // Tier visual color shifts as enemy level rises
+    const tierColors = [
+        { outfit: '#3b0764', hat: '#4c1d95', trim: '#a855f7', eye: '#ef4444' }, // Lv.1-2
+        { outfit: '#1e3a8a', hat: '#1d4ed8', trim: '#38bdf8', eye: '#00f0ff' }, // Lv.3-4
+        { outfit: '#7f1d1d', hat: '#b91c1c', trim: '#f59e0b', eye: '#fde047' }, // Lv.5-7
+        { outfit: '#311042', hat: '#701a75', trim: '#ffd700', eye: '#ff007f' }  // Lv.8+ (Elite)
+    ];
+    const tierIdx = Math.min(tierColors.length - 1, Math.floor((enemyLvl - 1) / 2));
+    const tier = tierColors[tierIdx];
+
+    if (type === 'boss') {
+        const bossLvl = Math.max(2, baseEnemyLvl + 2);
+        enemies.push({
+            x, y,
+            type: 'boss',
+            level: bossLvl,
+            radius: 36 + Math.min(10, bossLvl),
+            hp: Math.round(480 * timeScale),
+            maxHp: Math.round(480 * timeScale),
+            speed: 82 + Math.min(45, elapsedTime * 0.12),
+            damage: Math.round(24 * dmgScale),
+            xpValue: 35 + bossLvl * 6,
+            hitFlash: 0,
+            facingX: 1,
+            walkCycle: 0,
+            isMoving: true,
+            appearance: {
+                skin: '#991b1b',
+                hairStyle: 'horns',
+                hatColor: '#fbbf24',
+                hatTrim: '#f59e0b',
+                outfit: '#450a0a',
+                cape: '#7f1d1d',
+                weapon: 'greatsword',
+                eyeColor: '#fef08a'
+            }
+        });
+        showBossBanner();
+        return;
+    }
+
+    if (type === 'runner') {
+        enemies.push({
+            x, y,
+            type: 'runner',
+            level: enemyLvl,
+            radius: 13 + Math.min(4, Math.floor(enemyLvl / 3)),
+            hp: Math.round(14 * timeScale),
+            maxHp: Math.round(14 * timeScale),
+            speed: 155 + Math.min(60, enemyLvl * 4) + Math.random() * 20,
+            damage: Math.round(9 * dmgScale),
+            xpValue: 2 + Math.floor(enemyLvl * 0.8),
+            hitFlash: 0,
+            facingX: 1,
+            walkCycle: Math.random() * 6,
+            isMoving: true,
+            appearance: {
+                skin: enemyLvl >= 5 ? '#fca5a5' : '#86efac',
+                hairStyle: 'bandana',
+                hatColor: tier.hat,
+                hatTrim: tier.trim,
+                outfit: tier.outfit,
+                weapon: 'dagger',
+                eyeColor: tier.eye
+            }
+        });
+    } else if (type === 'tank') {
+        enemies.push({
+            x, y,
+            type: 'tank',
+            level: enemyLvl,
+            radius: 21 + Math.min(6, Math.floor(enemyLvl / 2)),
+            hp: Math.round(62 * timeScale),
+            maxHp: Math.round(62 * timeScale),
+            speed: 62 + Math.min(30, enemyLvl * 2.5),
+            damage: Math.round(18 * dmgScale),
+            xpValue: 5 + Math.floor(enemyLvl * 1.5),
+            hitFlash: 0,
+            facingX: 1,
+            walkCycle: Math.random() * 6,
+            isMoving: true,
+            appearance: {
+                skin: '#94a3b8',
+                hairStyle: 'helm',
+                hatColor: tier.hat,
+                hatTrim: tier.trim,
+                outfit: tier.outfit,
+                cape: '#7c2d12',
+                weapon: 'axe',
+                eyeColor: tier.eye
+            }
+        });
+    } else {
+        // Normal Skeleton / Bandit Humanoid
+        enemies.push({
+            x, y,
+            type: 'normal',
+            level: enemyLvl,
+            radius: 15 + Math.min(4, Math.floor(enemyLvl / 3)),
+            hp: Math.round(22 * timeScale),
+            maxHp: Math.round(22 * timeScale),
+            speed: 92 + Math.min(40, enemyLvl * 3) + Math.random() * 18,
+            damage: Math.round(11 * dmgScale),
+            xpValue: 2 + Math.floor(enemyLvl * 0.9),
+            hitFlash: 0,
+            facingX: 1,
+            walkCycle: Math.random() * 6,
+            isMoving: true,
+            appearance: {
+                skin: enemyLvl >= 6 ? '#cbd5e1' : '#e2e8f0',
+                hairStyle: enemyLvl >= 4 ? 'helm' : 'hood',
+                hatColor: tier.hat,
+                hatTrim: tier.trim,
+                outfit: tier.outfit,
+                weapon: enemyLvl >= 5 ? 'axe' : 'sword',
+                eyeColor: tier.eye
+            }
+        });
+    }
+}
+
+function showBossBanner() {
+    bossBannerEl.classList.add('show');
+    setTimeout(() => {
+        bossBannerEl.classList.remove('show');
+    }, 3000);
+}
+
+/**
+ * ==========================================
+ * COMBAT, DAMAGE & XP SYSTEM
+ * ==========================================
+ */
+function damageEnemy(enemy, amount, sourceX, sourceY, knockback = 18, color = '#ffffff') {
+    if (!enemy || enemy.hp <= 0) return;
+
+    const scaledBase = amount * (player.dmgMult || 1);
+    const critChance = (player.skills.class_ninja || 0) * 0.13;
+    const isCrit = critChance > 0 && Math.random() < critChance;
+    const finalAmount = isCrit ? scaledBase * 2.5 : scaledBase;
+
+    enemy.hp -= finalAmount;
+    enemy.hitFlash = eyeComfortMode ? 0.03 : 0.05;
+    sfx.playHit();
+
+    if (knockback > 0 && enemy.type !== 'boss') {
+        const angle = Math.atan2(enemy.y - sourceY, enemy.x - sourceX);
+        enemy.x += Math.cos(angle) * knockback;
+        enemy.y += Math.sin(angle) * knockback;
+    }
+
+    // Aggregate floating damage numbers per enemy to prevent screen clutter
+    if (!eyeComfortMode || isCrit || enemy.type === 'boss') {
+        if (enemy.activeFloatText && enemy.activeFloatText.life > 0.15) {
+            enemy.activeFloatText.rawVal += finalAmount;
+            enemy.activeFloatText.isCrit = enemy.activeFloatText.isCrit || isCrit;
+            enemy.activeFloatText.text = enemy.activeFloatText.isCrit
+                ? `💥${Math.round(enemy.activeFloatText.rawVal)}!`
+                : `${Math.round(enemy.activeFloatText.rawVal)}`;
+            enemy.activeFloatText.color = enemy.activeFloatText.isCrit ? '#fbbf24' : color;
+            enemy.activeFloatText.life = 0.55;
+            enemy.activeFloatText.x = enemy.x;
+            enemy.activeFloatText.y = enemy.y - enemy.radius - 6;
+        } else if (floatingTexts.length < 28) {
+            const ft = {
+                x: enemy.x + (Math.random() - 0.5) * 10,
+                y: enemy.y - enemy.radius - 6,
+                rawVal: finalAmount,
+                isCrit,
+                text: isCrit ? `💥${Math.round(finalAmount)}!` : `${Math.round(finalAmount)}`,
+                color: isCrit ? '#fbbf24' : color,
+                life: 0.55,
+                vy: -32
+            };
+            enemy.activeFloatText = ft;
+            floatingTexts.push(ft);
+        }
+    }
+
+    // Drop XP Gems, Gold Coins & Healing Hearts
+    if (enemy.hp <= 0) {
+        enemy.dead = true;
+        kills++;
+        killCountEl.textContent = kills;
+
+        if (particles.length < 70) {
+            const pCount = particles.length > 45 ? 3 : 5;
+            for (let i = 0; i < pCount; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 40 + Math.random() * 90;
+                particles.push({
+                    x: enemy.x, y: enemy.y,
+                    vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+                    radius: 3 + Math.random() * 2.5,
+                    color: enemy.type === 'boss' ? '#ffd700' : '#f43f5e',
+                    life: 0.35
+                });
+            }
+        }
+
+        if (enemy.type === 'boss') {
+            screenShake = eyeComfortMode ? 3 : 8;
+            for (let i = 0; i < 10; i++) {
+                gems.push({
+                    x: enemy.x + (Math.random() - 0.5) * 55,
+                    y: enemy.y + (Math.random() - 0.5) * 55,
+                    value: 4,
+                    radius: 7,
+                    color: '#ffd700',
+                    magnetized: false
+                });
+            }
+            // Boss drops big stash of Gold Coins
+            for (let i = 0; i < 6; i++) {
+                gems.push({
+                    x: enemy.x + (Math.random() - 0.5) * 60,
+                    y: enemy.y + (Math.random() - 0.5) * 60,
+                    value: 0,
+                    isGold: true,
+                    goldAmount: Math.round(10 * (player.goldMult || 1)),
+                    radius: 8,
+                    color: '#fbbf24',
+                    magnetized: false
+                });
+            }
+            gems.push({
+                x: enemy.x,
+                y: enemy.y,
+                value: 0,
+                isHeal: true,
+                healAmount: 60,
+                radius: 10,
+                color: '#ff3366',
+                magnetized: false
+            });
+        } else {
+            const isBig = enemy.type === 'tank';
+            gems.push({
+                x: enemy.x,
+                y: enemy.y,
+                value: enemy.xpValue,
+                radius: isBig ? 6.5 : 5,
+                color: isBig ? '#b829ea' : '#00f0ff',
+                magnetized: false
+            });
+            // 28% chance to drop Gold Coin (scales with enemy level)
+            if (Math.random() < (isBig ? 0.65 : 0.28)) {
+                const lvlCoinBonus = Math.floor(((enemy.level || 1) - 1) * 0.6);
+                const baseCoin = (isBig ? 5 : 2) + lvlCoinBonus;
+                gems.push({
+                    x: enemy.x + (Math.random() - 0.5) * 18,
+                    y: enemy.y + (Math.random() - 0.5) * 18,
+                    value: 0,
+                    isGold: true,
+                    goldAmount: Math.max(1, Math.round(baseCoin * (player.goldMult || 1))),
+                    radius: 7,
+                    color: '#fbbf24',
+                    magnetized: false
+                });
+            }
+            // 8% chance to drop healing heart
+            if (Math.random() < 0.08) {
+                gems.push({
+                    x: enemy.x + (Math.random() - 0.5) * 16,
+                    y: enemy.y + (Math.random() - 0.5) * 16,
+                    value: 0,
+                    isHeal: true,
+                    healAmount: 25,
+                    radius: 9,
+                    color: '#ff3366',
+                    magnetized: false
+                });
+            }
+        }
+    }
+}
+
+function hurtPlayer(amount) {
+    if (player.invulnTimer > 0 || gameState !== 'PLAYING') return;
+
+    const knightLvl = player.skills.class_knight || 0;
+    const dmgReduction = Math.min(0.6, knightLvl * 0.13);
+    const finalDmg = Math.max(1, amount * (1 - dmgReduction));
+
+    player.hp -= finalDmg;
+    player.invulnTimer = 0.65;
+    screenShake = eyeComfortMode ? 2.5 : 6;
+    sfx.playPlayerHurt();
+
+    floatingTexts.push({
+        x: player.x,
+        y: player.y - 24,
+        text: `-${Math.round(finalDmg)}`,
+        color: '#ff3366',
+        life: 0.7,
+        vy: -38
+    });
+
+    // Knight's Valor shockwave on hit
+    if (knightLvl > 0) {
+        const shockR = 110 + knightLvl * 25;
+        const shockDmg = 18 * knightLvl;
+        for (const e of enemies) {
+            if (!e.dead && Math.hypot(e.x - player.x, e.y - player.y) <= shockR) {
+                damageEnemy(e, shockDmg, player.x, player.y, 45, '#fbbf24');
+            }
+        }
+    }
+
+    updateHUD();
+
+    if (player.hp <= 0) {
+        player.hp = 0;
+        gameOver();
+    }
+}
+
+function gameOver() {
+    gameState = 'GAMEOVER';
+    resetJoystick();
+    sfx.playGameOver();
+
+    const mins = Math.floor(elapsedTime / 60);
+    const secs = Math.floor(elapsedTime % 60);
+    const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    const timeBonus = Math.floor(elapsedTime * 0.4 * (player.goldMult || 1));
+    const killBonus = Math.floor(kills * 0.25 * (player.goldMult || 1));
+    const totalGoldEarned = runGold + timeBonus + killBonus;
+
+    saveData.gold += totalGoldEarned;
+    persistSaveData();
+
+    document.getElementById('end-time').textContent = timeStr;
+    document.getElementById('end-kills').textContent = kills.toLocaleString();
+    document.getElementById('end-level').textContent = player.level;
+    document.getElementById('end-gold').textContent = `+${totalGoldEarned.toLocaleString()} 🪙`;
+
+    const canUnlockAnyHero = HERO_CLASSES.some(h => !saveData.unlockedHeroes.includes(h.id) && saveData.gold >= h.unlockCost);
+    const canUnlockAnyMap = MAPS.some(m => !saveData.unlockedMaps.includes(m.id) && saveData.gold >= m.unlockCost);
+    const notifyBox = document.getElementById('unlock-notify-box');
+    if (canUnlockAnyHero || canUnlockAnyMap) {
+        notifyBox.classList.remove('hidden');
+        notifyBox.textContent = canUnlockAnyHero
+            ? '🎉 คุณมีเหรียญทองพอปลดล็อกตัวละครใหม่แล้ว!'
+            : '🗺️ คุณมีเหรียญทองพอซื้อแผนที่ใหม่แล้ว!';
+    } else {
+        notifyBox.classList.add('hidden');
+    }
+
+    gameoverScreen.classList.remove('hidden');
+}
+
+function gainXP(amount) {
+    player.xp += amount;
+    sfx.playGem();
+
+    while (player.xp >= player.nextXp) {
+        player.xp -= player.nextXp;
+        player.level++;
+        player.nextXp = Math.round(10 + Math.pow(player.level, 1.48) * 5);
+        player.pendingLevelUps++;
+    }
+
+    updateHUD();
+
+    if (player.pendingLevelUps > 0 && gameState === 'PLAYING') {
+        openLevelUpModal();
+    }
+}
+
+function openLevelUpModal() {
+    if (player.pendingLevelUps <= 0) return;
+    player.pendingLevelUps--;
+    resetJoystick();
+    gameState = 'LEVELUP';
+    sfx.playLevelUp();
+
+    const available = [];
+
+    // 1. Check Mythic Weapon Fusions (requires two evolved/maxed weapons)
+    for (const fus of FUSIONS) {
+        if (!player.fused[fus.id] &&
+            player.evolved[fus.req1] &&
+            player.evolved[fus.req2]) {
+            available.push({
+                isFusion: true,
+                fusionData: fus,
+                name: fus.name,
+                icon: fus.icon,
+                desc: fus.desc
+            });
+        }
+    }
+
+    // 2. Check available Evolutions
+    for (const evo of EVOLUTIONS) {
+        if (!player.evolved[evo.baseWeapon] &&
+            (player.skills[evo.baseWeapon] || 0) >= 4 &&
+            (player.skills[evo.reqPassive] || 0) >= 1) {
+            available.push({
+                isEvo: true,
+                evoData: evo,
+                name: evo.name,
+                icon: evo.icon,
+                desc: evo.desc
+            });
+        }
+    }
+
+    // 3. Add normal upgrades not yet maxed
+    for (const u of UPGRADE_POOL) {
+        const curLvl = player.skills[u.id] || 0;
+        if (curLvl < u.maxLevel && !player.evolved[u.id]) {
+            const evoHintObj = EVOLUTIONS.find(e => e.baseWeapon === u.id);
+            const hintText = evoHintObj ? ` [วิวัฒนาการคู่กับ: ${evoHintObj.reqPassiveName}]` : '';
+            available.push({
+                isEvo: false,
+                upgradeData: u,
+                curLvl,
+                name: u.name,
+                icon: u.icon,
+                desc: u.getDesc(curLvl) + hintText
+            });
+        }
+    }
+
+    // Fallback heal if everything is maxed out
+    if (available.length === 0) {
+        available.push({
+            isHealFallback: true,
+            name: 'ฟื้นฟูพลังชีวิตเต็มหลอด ❤️',
+            icon: '💖',
+            desc: 'ฟื้นฟูเลือด +60 หน่วยทันที!'
+        });
+    }
+
+    // Prioritize Fusions/Evolutions, then shuffle remaining choices
+    const specialChoices = available.filter(c => c.isFusion || c.isEvo);
+    const normalChoices = available.filter(c => !c.isFusion && !c.isEvo).sort(() => Math.random() - 0.5);
+    const choices = [...specialChoices, ...normalChoices].slice(0, 3);
+    upgradeOptionsEl.innerHTML = '';
+
+    choices.forEach(choice => {
+        const card = document.createElement('div');
+        card.className = `upgrade-card ${(choice.isEvo || choice.isFusion) ? 'evo-card' : ''}`;
+
+        let tagHtml = '';
+        if (choice.isFusion) {
+            tagHtml = `<div class="card-tag tag-evo" style="background: linear-gradient(90deg, #ff007f, #ffd700, #00f0ff);">👑 หลอมรวมขั้นตำนาน</div>`;
+        } else if (choice.isEvo) {
+            tagHtml = `<div class="card-tag tag-evo">🌟 วิวัฒนาการขั้นเทพ</div>`;
+        } else if (choice.isHealFallback) {
+            tagHtml = `<div class="card-tag tag-up">โบนัส</div>`;
+        } else if (choice.curLvl === 0) {
+            tagHtml = `<div class="card-tag tag-new">สกิลใหม่!</div>`;
+        } else {
+            tagHtml = `<div class="card-tag tag-up">Lv.${choice.curLvl} ➔ Lv.${choice.curLvl + 1}</div>`;
+        }
+
+        card.innerHTML = `
+            <div class="card-icon">${choice.icon}</div>
+            ${tagHtml}
+            <div class="card-title">${choice.name}</div>
+            <div class="card-desc">${choice.desc}</div>
+        `;
+
+        card.onclick = () => selectUpgrade(choice);
+        upgradeOptionsEl.appendChild(card);
+    });
+
+    levelupModal.classList.remove('hidden');
+}
+
+function selectUpgrade(choice) {
+    if (choice.isFusion) {
+        player.fused[choice.fusionData.id] = true;
+    } else if (choice.isEvo) {
+        player.evolved[choice.evoData.baseWeapon] = true;
+    } else if (choice.isHealFallback) {
+        player.hp = Math.min(player.maxHp, player.hp + 60);
+    } else {
+        const id = choice.upgradeData.id;
+        player.skills[id] = (player.skills[id] || 0) + 1;
+
+        if (id === 'speed') {
+            player.speed *= 1.15;
+        } else if (id === 'magnet') {
+            player.magnetRange *= 1.42;
+        } else if (id === 'vitality') {
+            const lvl = player.skills[id];
+            const hpGain = lvl === 1 ? 45 : 35;
+            const regenGain = lvl === 1 ? 3 : 2;
+            player.maxHp += hpGain;
+            player.hp = Math.min(player.maxHp, player.hp + hpGain);
+            player.regen += regenGain;
+        } else if (id === 'class_mage') {
+            player.magnetRange *= 1.18;
+        } else if (id === 'class_ninja') {
+            player.speed *= 1.09;
+        }
+    }
+
+    updateHUD();
+    renderSkillChips();
+
+    if (player.pendingLevelUps > 0) {
+        openLevelUpModal();
+    } else {
+        levelupModal.classList.add('hidden');
+        gameState = 'PLAYING';
+        lastTime = performance.now();
+    }
+}
+
+function updateHUD() {
+    const xpPct = Math.min(100, (player.xp / player.nextXp) * 100);
+    xpFillEl.style.width = `${xpPct}%`;
+    xpTextEl.textContent = `LV. ${player.level} (${Math.floor(player.xp)} / ${player.nextXp} XP)`;
+
+    const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+    hpFillEl.style.width = `${hpPct}%`;
+    hpTextEl.textContent = `${Math.ceil(player.hp)}/${Math.round(player.maxHp)}`;
+}
+
+function renderSkillChips() {
+    activeSkillsEl.innerHTML = '';
+
+    // Show Mythic Fusions first
+    FUSIONS.forEach(fus => {
+        if (player.fused[fus.id]) {
+            const chip = document.createElement('div');
+            chip.className = 'skill-chip evo-chip';
+            chip.style.borderColor = '#ff007f';
+            chip.innerHTML = `
+                <span>${fus.icon}</span>
+                <span>${fus.name.replace(/ .*/, '')}</span>
+                <span class="lvl" style="color:#ff77b7;">MYTHIC</span>
+            `;
+            activeSkillsEl.appendChild(chip);
+        }
+    });
+
+    UPGRADE_POOL.forEach(u => {
+        const lvl = player.skills[u.id] || 0;
+        if (lvl > 0) {
+            const isEvo = !!player.evolved[u.id];
+            const evoData = isEvo ? EVOLUTIONS.find(e => e.baseWeapon === u.id) : null;
+            const chip = document.createElement('div');
+            chip.className = `skill-chip ${isEvo ? 'evo-chip' : ''}`;
+            chip.innerHTML = `
+                <span>${isEvo ? evoData.icon : u.icon}</span>
+                <span>${isEvo ? evoData.name.replace(/ .*/, '') : u.name.replace(/ .*/, '')}</span>
+                <span class="lvl">${isEvo ? 'MAX★' : `Lv.${lvl}`}</span>
+            `;
+            activeSkillsEl.appendChild(chip);
+        }
+    });
+}
+
+function goToMainMenu() {
+    gameoverScreen.classList.add('hidden');
+    hudEl.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+    gameState = 'START';
+    switchMenuTab('play');
+}
+
+function startGame() {
+    sfx.init();
+    const hero = HERO_CLASSES.find(h => h.id === selectedHeroId) || HERO_CLASSES[0];
+    const currentMap = MAPS.find(m => m.id === selectedMapId) || MAPS[0];
+    const heroLvl = saveData.heroLevels[hero.id] || 1;
+
+    const metaHpBonus = (saveData.meta.armor || 0) * 25;
+    const metaDmgBonus = (saveData.meta.might || 0) * 0.10;
+    const metaGoldBonus = (saveData.meta.greed || 0) * 0.20;
+    const heroHpBonus = (heroLvl - 1) * 20;
+    const heroDmgBonus = (heroLvl - 1) * 0.08;
+
+    const totalMaxHp = hero.maxHp + heroHpBonus + metaHpBonus;
+
+    player = {
+        x: 0, y: 0, radius: 16,
+        hp: totalMaxHp,
+        maxHp: totalMaxHp,
+        speed: hero.speed,
+        xp: 0, level: 1, nextXp: 10, pendingLevelUps: 0,
+        magnetRange: hero.magnet,
+        regen: 1.5,
+        invulnTimer: 0,
+        dmgMult: 1 + (hero.dmgBonus || 0) + heroDmgBonus + metaDmgBonus,
+        goldMult: currentMap.goldMult + metaGoldBonus,
+        mapEnemyScale: currentMap.enemyScale,
+        facingX: 1, facingY: 0, walkCycle: 0, isMoving: false,
+        fireballAngle: 0,
+        skills: {},
+        evolved: {},
+        fused: {},
+        appearance: hero.appearance
+    };
+
+    UPGRADE_POOL.forEach(u => player.skills[u.id] = 0);
+    player.skills[hero.startSkill] = 1;
+
+    enemies = [];
+    projectiles = [];
+    boomerangs = [];
+    lightningBolts = [];
+    gems = [];
+    particles = [];
+    floatingTexts = [];
+    timers = { magic_bolt: 0, lightning: 0, aura: 0, scythe: 0, supernova: 0, spawn: 0.2 };
+    elapsedTime = 0;
+    nextBossMinute = 1;
+    kills = 0;
+    runGold = 0;
+    screenShake = 0;
+    killCountEl.textContent = '0';
+    runGoldEl.textContent = '0';
+
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    levelupModal.classList.add('hidden');
+    pauseModal.classList.add('hidden');
+    hudEl.classList.remove('hidden');
+
+    updateHUD();
+    renderSkillChips();
+    resetJoystick();
+
+    gameState = 'PLAYING';
+    lastTime = performance.now();
+}
+
+function pauseGame() {
+    if (gameState !== 'PLAYING') return;
+    resetJoystick();
+    gameState = 'PAUSED';
+    pauseModal.classList.remove('hidden');
+}
+
+function resumeGame() {
+    if (gameState !== 'PAUSED') return;
+    pauseModal.classList.add('hidden');
+    gameState = 'PLAYING';
+    lastTime = performance.now();
+}
+
+function findNearestEnemy(x, y, maxRange = 9999, excludeSet = null) {
+    let nearest = null;
+    let bestDist = maxRange;
+    for (const e of enemies) {
+        if (e.dead || (excludeSet && excludeSet.has(e))) continue;
+        const d = Math.hypot(e.x - x, e.y - y);
+        if (d < bestDist) {
+            bestDist = d;
+            nearest = e;
+        }
+    }
+    return nearest;
+}
+
+/**
+ * ==========================================
+ * MAIN SIMULATION UPDATE
+ * ==========================================
+ */
+function update(dt) {
+    if (gameState !== 'PLAYING') return;
+
+    elapsedTime += dt;
+    const mins = Math.floor(elapsedTime / 60);
+    const secs = Math.floor(elapsedTime % 60);
+    timerDisplayEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    if (mins >= nextBossMinute) {
+        nextBossMinute++;
+        spawnEnemy('boss');
+    }
+
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 25);
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+    // Passive HP Regeneration
+    if (player.regen > 0 && player.hp < player.maxHp) {
+        player.hp = Math.min(player.maxHp, player.hp + player.regen * dt);
+        updateHUD();
+    }
+
+    // Player Movement
+    let moveX = 0;
+    let moveY = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+    if (joystick.active && (joystick.dx !== 0 || joystick.dy !== 0)) {
+        moveX = joystick.dx;
+        moveY = joystick.dy;
+    } else if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        moveX /= len;
+        moveY /= len;
+    }
+
+    if (Math.hypot(moveX, moveY) > 0.05) {
+        player.x += moveX * player.speed * dt;
+        player.y += moveY * player.speed * dt;
+        player.facingX = moveX;
+        player.facingY = moveY;
+        player.walkCycle += dt * (player.speed * 0.06);
+        player.isMoving = true;
+    } else {
+        player.isMoving = false;
+    }
+
+    const mageLvl = player.skills.class_mage || 0;
+    const cdrMult = Math.pow(0.88, mageLvl);
+
+    // 1. Magic Bolt / Arcane Laser Gatling
+    if (player.skills.magic_bolt > 0) {
+        timers.magic_bolt -= dt;
+        const isEvo = !!player.evolved.magic_bolt;
+        const lvl = player.skills.magic_bolt;
+        const cooldown = (isEvo ? 0.24 : Math.max(0.32, 0.92 - lvl * 0.1)) * cdrMult;
+
+        if (timers.magic_bolt <= 0 && enemies.length > 0) {
+            const target = findNearestEnemy(player.x, player.y, 700);
+            if (target) {
+                timers.magic_bolt = cooldown;
+                sfx.playShoot();
+                const baseAng = Math.atan2(target.y - player.y, target.x - player.x);
+                const count = isEvo ? 6 : lvl;
+                const spread = isEvo ? 0.08 : 0.14;
+
+                for (let i = 0; i < count; i++) {
+                    const offset = (i - (count - 1) / 2) * spread;
+                    const ang = baseAng + offset;
+                    const isStarfall = !!player.fused.fusion_starfall;
+                    const spd = isStarfall ? 760 : (isEvo ? 680 : 480);
+                    projectiles.push({
+                        x: player.x,
+                        y: player.y,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        damage: isStarfall ? 42 : (isEvo ? 26 : (15 + lvl * 6)),
+                        radius: isStarfall ? 9.5 : (isEvo ? 7 : 5.5),
+                        pierce: isStarfall ? 5 : (isEvo ? 3 : 1),
+                        life: 1.5,
+                        isEvo,
+                        isStarfall,
+                        hitIds: new Set()
+                    });
+                }
+            }
+        }
+    }
+
+    // 2. Orbiting Fireballs / Phoenix Storm
+    if (player.skills.fireballs > 0) {
+        const isEvo = !!player.evolved.fireballs;
+        const count = isEvo ? 7 : player.skills.fireballs;
+        const orbitRadius = isEvo ? 105 : (68 + count * 4);
+        const rotSpeed = isEvo ? 5.2 : (2.6 + count * 0.25);
+        player.fireballAngle += rotSpeed * dt;
+
+        const hitRadius = isEvo ? 18 : 13;
+        const dmg = isEvo ? 34 : (14 + count * 6);
+
+        for (let i = 0; i < count; i++) {
+            const ang = player.fireballAngle + (i * Math.PI * 2) / count;
+            const fx = player.x + Math.cos(ang) * orbitRadius;
+            const fy = player.y + Math.sin(ang) * orbitRadius;
+
+            for (const e of enemies) {
+                if (e.dead) continue;
+                if (!e.fbCooldown) e.fbCooldown = 0;
+                if (e.fbCooldown > 0) continue;
+                if (Math.hypot(e.x - fx, e.y - fy) < e.radius + hitRadius) {
+                    e.fbCooldown = isEvo ? 0.18 : 0.32;
+                    damageEnemy(e, dmg, fx, fy, 16, isEvo ? '#ffd700' : '#ff6b00');
+                }
+            }
+        }
+    }
+
+    for (const e of enemies) {
+        if (e.fbCooldown > 0) e.fbCooldown -= dt;
+    }
+
+    // 3. Chain Lightning / Tempest Storm
+    if (player.skills.lightning > 0) {
+        timers.lightning -= dt;
+        const isEvo = !!player.evolved.lightning;
+        const lvl = player.skills.lightning;
+        const cooldown = (isEvo ? 0.85 : Math.max(0.95, 2.0 - lvl * 0.18)) * cdrMult;
+
+        if (timers.lightning <= 0 && enemies.length > 0) {
+            const strikes = isEvo ? 2 : 1;
+            const hitSet = new Set();
+            let struckAny = false;
+
+            for (let s = 0; s < strikes; s++) {
+                let curTarget = findNearestEnemy(player.x, player.y, 550, hitSet);
+                if (!curTarget) break;
+                struckAny = true;
+                let prevX = player.x;
+                let prevY = player.y;
+                const maxBounces = isEvo ? 12 : (2 + lvl * 2);
+                const dmg = isEvo ? 44 : (20 + lvl * 9);
+
+                for (let b = 0; b < maxBounces && curTarget; b++) {
+                    hitSet.add(curTarget);
+                    lightningBolts.push({
+                        x1: prevX, y1: prevY,
+                        x2: curTarget.x, y2: curTarget.y,
+                        life: 0.22,
+                        isEvo
+                    });
+                    damageEnemy(curTarget, dmg, prevX, prevY, 8, isEvo ? '#fde047' : '#38bdf8');
+                    prevX = curTarget.x;
+                    prevY = curTarget.y;
+                    curTarget = findNearestEnemy(prevX, prevY, 240, hitSet);
+                }
+            }
+
+            if (struckAny) {
+                timers.lightning = cooldown;
+                sfx.playLightning();
+            }
+        }
+    }
+
+    // 4. Damage Aura / Black Hole
+    if (player.skills.aura > 0) {
+        timers.aura -= dt;
+        const isEvo = !!player.evolved.aura;
+        const lvl = player.skills.aura;
+        const auraR = isEvo ? 175 : (75 + lvl * 22);
+        const tickRate = isEvo ? 0.25 : 0.42;
+
+        if (timers.aura <= 0) {
+            timers.aura = tickRate;
+            const dmg = isEvo ? 20 : (8 + lvl * 5);
+            for (const e of enemies) {
+                if (e.dead) continue;
+                const d = Math.hypot(e.x - player.x, e.y - player.y);
+                if (d <= auraR + e.radius) {
+                    if (isEvo && e.type !== 'boss' && d > 18) {
+                        const pullAng = Math.atan2(player.y - e.y, player.x - e.x);
+                        e.x += Math.cos(pullAng) * 26;
+                        e.y += Math.sin(pullAng) * 26;
+                    }
+                    damageEnemy(e, dmg, player.x, player.y, isEvo ? 0 : 8, isEvo ? '#c084fc' : '#38bdf8');
+                }
+            }
+        }
+    }
+
+    // 5. Shadow Boomerang / Scythe
+    if (player.skills.scythe > 0) {
+        timers.scythe -= dt;
+        const isEvo = !!player.evolved.scythe;
+        const lvl = player.skills.scythe;
+        const cooldown = (isEvo ? 0.95 : Math.max(1.0, 2.2 - lvl * 0.24)) * cdrMult;
+
+        if (timers.scythe <= 0) {
+            timers.scythe = cooldown;
+            const isEclipse = !!player.fused.fusion_eclipse;
+            const count = isEclipse ? 6 : (isEvo ? 5 : lvl);
+            const baseAng = Math.atan2(player.facingY || 0, player.facingX || 1);
+            for (let i = 0; i < count; i++) {
+                const ang = baseAng + (i * Math.PI * 2) / count;
+                boomerangs.push({
+                    x: player.x,
+                    y: player.y,
+                    vx: Math.cos(ang) * (isEclipse ? 380 : 340),
+                    vy: Math.sin(ang) * (isEclipse ? 380 : 340),
+                    damage: isEclipse ? 64 : (isEvo ? 38 : (18 + lvl * 8)),
+                    radius: isEclipse ? 30 : (isEvo ? 22 : (13 + lvl * 2)),
+                    rot: 0,
+                    isEvo,
+                    isEclipse,
+                    age: 0,
+                    maxAge: isEclipse ? 1.85 : 1.6,
+                    hitTimers: new Map()
+                });
+            }
+        }
+    }
+
+    // 6. Supernova Core Fusion (Aura + Fireballs)
+    if (player.fused.fusion_supernova) {
+        timers.supernova -= dt;
+        if (timers.supernova <= 0) {
+            timers.supernova = 1.6;
+            const blastR = 230;
+            for (const e of enemies) {
+                if (!e.dead && Math.hypot(e.x - player.x, e.y - player.y) <= blastR + e.radius) {
+                    damageEnemy(e, 55, player.x, player.y, 40, '#ff6b00');
+                }
+            }
+            if (particles.length < 70) {
+                for (let k = 0; k < 12; k++) {
+                    const ang = (k * Math.PI * 2) / 12;
+                    particles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(ang) * 260, vy: Math.sin(ang) * 260,
+                        radius: 5, color: '#fbbf24', life: 0.45
+                    });
+                }
+            }
+        }
+    }
+
+    // Update Projectiles
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+
+        for (const e of enemies) {
+            if (e.dead || p.hitIds.has(e)) continue;
+            if (Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.radius) {
+                p.hitIds.add(e);
+                damageEnemy(e, p.damage, p.x, p.y, 14, p.isStarfall ? '#e879f9' : (p.isEvo ? '#ffd700' : '#00f0ff'));
+                if (p.isStarfall) {
+                    const nextTarget = findNearestEnemy(e.x, e.y, 190, p.hitIds);
+                    if (nextTarget) {
+                        lightningBolts.push({ x1: e.x, y1: e.y, x2: nextTarget.x, y2: nextTarget.y, life: 0.16, isEvo: true });
+                        damageEnemy(nextTarget, p.damage * 0.7, e.x, e.y, 6, '#fde047');
+                    }
+                }
+                p.pierce--;
+                if (p.pierce <= 0) {
+                    p.life = 0;
+                    break;
+                }
+            }
+        }
+
+        if (p.life <= 0) {
+            projectiles.splice(i, 1);
+        }
+    }
+
+    // Update Boomerangs
+    for (let i = boomerangs.length - 1; i >= 0; i--) {
+        const b = boomerangs[i];
+        b.age += dt;
+        b.rot += dt * 14;
+
+        if (b.age > 0.55) {
+            const toPlayerAng = Math.atan2(player.y - b.y, player.x - b.x);
+            b.vx += Math.cos(toPlayerAng) * 950 * dt;
+            b.vy += Math.sin(toPlayerAng) * 950 * dt;
+        }
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        for (const e of enemies) {
+            if (e.dead) continue;
+            const lastHit = b.hitTimers.get(e) || 0;
+            if (b.age - lastHit >= 0.32 && Math.hypot(e.x - b.x, e.y - b.y) < e.radius + b.radius) {
+                b.hitTimers.set(e, b.age);
+                damageEnemy(e, b.damage, b.x, b.y, 20, b.isEvo ? '#ffd700' : '#f472b6');
+            }
+        }
+
+        if (b.age >= b.maxAge || (b.age > 0.75 && Math.hypot(player.x - b.x, player.y - b.y) < 26)) {
+            boomerangs.splice(i, 1);
+        }
+    }
+
+    // Update Lightning Bolts
+    for (let i = lightningBolts.length - 1; i >= 0; i--) {
+        lightningBolts[i].life -= dt;
+        if (lightningBolts[i].life <= 0) lightningBolts.splice(i, 1);
+    }
+
+    // Enemy Spawning
+    timers.spawn -= dt;
+    if (timers.spawn <= 0) {
+        const spawnCount = Math.min(6, 1 + Math.floor(elapsedTime / 28));
+        for (let i = 0; i < spawnCount; i++) {
+            const r = Math.random();
+            if (elapsedTime > 20 && r < 0.24) {
+                spawnEnemy('runner');
+            } else if (elapsedTime > 38 && r < 0.38) {
+                spawnEnemy('tank');
+            } else {
+                spawnEnemy('normal');
+            }
+        }
+        timers.spawn = Math.max(0.45, 1.45 - elapsedTime * 0.005);
+    }
+
+    // Update Enemies
+    const despawnDist = Math.max(canvas.width, canvas.height) * 0.9 + 220;
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        if (e.dead) {
+            enemies.splice(i, 1);
+            continue;
+        }
+        if (e.hitFlash > 0) e.hitFlash -= dt;
+        if (e.fireCooldown > 0) e.fireCooldown -= dt;
+
+        const dx = player.x - e.x;
+        const dy = player.y - e.y;
+        const dist = Math.hypot(dx, dy);
+
+        // Reposition far-away regular enemies near the player instead of letting them accumulate off-screen
+        if (e.type !== 'boss' && dist > despawnDist) {
+            const ang = Math.random() * Math.PI * 2;
+            const newDist = Math.max(canvas.width, canvas.height) * 0.6 + 50;
+            e.x = player.x + Math.cos(ang) * newDist;
+            e.y = player.y + Math.sin(ang) * newDist;
+            continue;
+        }
+
+        if (dist > 1) {
+            e.x += (dx / dist) * e.speed * dt;
+            e.y += (dy / dist) * e.speed * dt;
+            e.facingX = dx / dist;
+            e.walkCycle += dt * (e.speed * 0.09);
+        }
+
+        // Soft separation between enemies
+        for (let j = i - 1; j >= Math.max(0, i - 12); j--) {
+            const other = enemies[j];
+            if (!other || other.dead) continue;
+            const sdx = e.x - other.x;
+            const sdy = e.y - other.y;
+            const sdist = Math.hypot(sdx, sdy);
+            const minDist = e.radius + other.radius;
+            if (sdist > 0 && sdist < minDist) {
+                const push = (minDist - sdist) * 0.5;
+                e.x += (sdx / sdist) * push;
+                e.y += (sdy / sdist) * push;
+            }
+        }
+
+        // Check collision with Player
+        if (dist < e.radius + player.radius - 3) {
+            hurtPlayer(e.damage);
+        }
+    }
+
+    // Merge excess gems/coins to keep entity count low and prevent late-game lag
+    if (gems.length > 85) {
+        let targetXpGem = null;
+        let targetGoldGem = null;
+        for (let i = 0; i < 25; i++) {
+            const g = gems[i];
+            if (!g || g.magnetized || g.isHeal) continue;
+            if (g.isGold) {
+                if (!targetGoldGem) {
+                    targetGoldGem = g;
+                } else {
+                    targetGoldGem.goldAmount += g.goldAmount;
+                    targetGoldGem.radius = Math.min(11, targetGoldGem.radius + 0.3);
+                    gems.splice(i, 1);
+                    i--;
+                }
+            } else {
+                if (!targetXpGem) {
+                    targetXpGem = g;
+                } else {
+                    targetXpGem.value += g.value;
+                    targetXpGem.radius = Math.min(9.5, targetXpGem.radius + 0.25);
+                    targetXpGem.color = '#ffd700';
+                    gems.splice(i, 1);
+                    i--;
+                }
+            }
+        }
+    }
+
+    // Update Gems & Pickups
+    for (let i = gems.length - 1; i >= 0; i--) {
+        const g = gems[i];
+        const dist = Math.hypot(player.x - g.x, player.y - g.y);
+
+        if (dist <= player.magnetRange) {
+            g.magnetized = true;
+        }
+
+        if (g.magnetized) {
+            const ang = Math.atan2(player.y - g.y, player.x - g.x);
+            const pullSpeed = 480;
+            g.x += Math.cos(ang) * pullSpeed * dt;
+            g.y += Math.sin(ang) * pullSpeed * dt;
+        }
+
+        if (dist <= player.radius + g.radius + 6) {
+            if (g.isHeal) {
+                player.hp = Math.min(player.maxHp, player.hp + g.healAmount);
+                sfx.playGem();
+                floatingTexts.push({
+                    x: player.x,
+                    y: player.y - 26,
+                    text: `+${g.healAmount} ❤️`,
+                    color: '#00ff88',
+                    life: 0.85,
+                    vy: -35
+                });
+                updateHUD();
+            } else if (g.isGold) {
+                runGold += g.goldAmount;
+                runGoldEl.textContent = runGold;
+                sfx.playGem();
+                floatingTexts.push({
+                    x: player.x,
+                    y: player.y - 26,
+                    text: `+${g.goldAmount} 🪙`,
+                    color: '#ffd700',
+                    life: 0.75,
+                    vy: -32
+                });
+            } else {
+                gainXP(g.value);
+            }
+            gems.splice(i, 1);
+        }
+    }
+
+    // Update Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update Floating Texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+}
+
+function renderMetaShop() {
+    walletGoldDisplayEl.textContent = saveData.gold.toLocaleString();
+    metaShopGridEl.innerHTML = '';
+
+    META_UPGRADES.forEach(item => {
+        const curLvl = saveData.meta[item.id] || 0;
+        const isMax = curLvl >= item.maxLvl;
+        const cost = item.baseCost * (curLvl + 1);
+
+        const el = document.createElement('div');
+        el.className = `meta-item ${isMax ? 'maxed' : ''}`;
+        el.innerHTML = `
+            <div style="font-size: 20px;">${item.icon}</div>
+            <div style="font-size: 12px; font-weight: 700; color: #fff; margin: 2px 0;">${item.name}</div>
+            <div style="font-size: 11px; color: #00f0ff;">Lv.${curLvl}/${item.maxLvl}</div>
+            <div style="font-size: 11px; color: ${isMax ? '#00ff88' : '#ffd700'}; font-weight: 700; margin-top: 3px;">
+                ${isMax ? 'MAX' : `${cost} 🪙`}
+            </div>
+        `;
+
+        if (!isMax) {
+            el.onclick = () => {
+                sfx.init();
+                if (saveData.gold >= cost) {
+                    saveData.gold -= cost;
+                    saveData.meta[item.id] = curLvl + 1;
+                    persistSaveData();
+                    sfx.playLevelUp();
+                    showShopFeedback(`อัปเกรด ${item.name} สำเร็จ!`);
+                    renderMetaShop();
+                    initCharSelector();
+                    renderHeroUpgradeGrid();
+                    renderMapSelector();
+                } else {
+                    sfx.playHit();
+                    showShopFeedback(`เหรียญทองไม่พอ (ต้องการ ${cost} 🪙)`, true);
+                }
+            };
+        }
+
+        metaShopGridEl.appendChild(el);
+    });
+}
+
+function renderMapSelector() {
+    mapSelectorEl.innerHTML = '';
+    MAPS.forEach(m => {
+        const isUnlocked = saveData.unlockedMaps.includes(m.id);
+        const canAfford = saveData.gold >= m.unlockCost;
+        const card = document.createElement('div');
+        card.className = `map-card ${isUnlocked && m.id === selectedMapId ? 'selected' : ''} ${!isUnlocked ? 'locked' : ''}`;
+
+        const badge = isUnlocked
+            ? `<div style="font-size:11px; color:${m.id === selectedMapId ? '#00f0ff' : '#00ff88'}; font-weight:700; margin-top:4px;">${m.id === selectedMapId ? '✅ กำลังเลือกด่านนี้' : 'ปลดล็อกแล้ว'}</div>`
+            : `<div class="unlock-pill ${canAfford ? 'can-buy' : ''}">🔒 ซื้อด่าน ${m.unlockCost} 🪙</div>`;
+
+        card.innerHTML = `
+            <div style="font-size: 14px; font-weight: 700; color: #fff;">${m.name}</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">${m.desc}</div>
+            ${badge}
+        `;
+
+        card.onclick = () => {
+            sfx.init();
+            if (isUnlocked) {
+                selectedMapId = m.id;
+                saveData.selectedMap = m.id;
+                persistSaveData();
+                sfx.playGem();
+                updateCurrentMapLabel();
+                renderMapSelector();
+            } else {
+                if (saveData.gold >= m.unlockCost) {
+                    saveData.gold -= m.unlockCost;
+                    saveData.unlockedMaps.push(m.id);
+                    selectedMapId = m.id;
+                    saveData.selectedMap = m.id;
+                    persistSaveData();
+                    sfx.playLevelUp();
+                    showShopFeedback(`🗺️ ปลดล็อกแผนที่ "${m.name}" สำเร็จ!`);
+                    updateCurrentMapLabel();
+                    renderMetaShop();
+                    initCharSelector();
+                    renderHeroUpgradeGrid();
+                    renderMapSelector();
+                } else {
+                    sfx.playHit();
+                    showShopFeedback(`ต้องใช้ ${m.unlockCost} 🪙 เพื่อซื้อแผนที่ ${m.name}`, true);
+                }
+            }
+        };
+
+        mapSelectorEl.appendChild(card);
+    });
+}
+
+// Page 1: Compact Hero Selector for Quick Start
+function initCharSelector() {
+    walletGoldDisplayEl.textContent = saveData.gold.toLocaleString();
+    charSelectorEl.innerHTML = '';
+
+    HERO_CLASSES.forEach(hero => {
+        const isUnlocked = saveData.unlockedHeroes.includes(hero.id);
+        const heroLvl = saveData.heroLevels[hero.id] || 1;
+        const card = document.createElement('div');
+        card.className = `char-card ${isUnlocked && hero.id === selectedHeroId ? 'selected' : ''} ${!isUnlocked ? 'locked' : ''}`;
+
+        const statusBadge = isUnlocked
+            ? `<div style="font-size:11px; color:${hero.id === selectedHeroId ? '#ffd700' : '#00ff88'}; font-weight:700; margin-top:2px;">${hero.id === selectedHeroId ? '✅ เลือกตัวนี้' : 'พร้อมเล่น'}</div>`
+            : `<div class="unlock-pill" style="margin-top:2px;">🔒 ปลดล็อก ${hero.unlockCost} 🪙</div>`;
+
+        card.innerHTML = `
+            <div class="char-avatar" style="width:44px; height:44px; margin-bottom:4px;">
+                <canvas width="44" height="44" data-preview="${hero.id}"></canvas>
+            </div>
+            <div style="flex:1;">
+                <div class="char-name" style="font-size:14px;">${hero.name} ${isUnlocked ? `<span style="color:#ffd700; font-size:12px;">Lv.${heroLvl}</span>` : ''}</div>
+                <div class="char-weapon" style="font-size:11px;">${hero.weaponLabel}</div>
+                ${statusBadge}
+            </div>
+        `;
+
+        card.onclick = () => {
+            sfx.init();
+            if (isUnlocked) {
+                selectedHeroId = hero.id;
+                saveData.selectedHero = hero.id;
+                persistSaveData();
+                sfx.playGem();
+                initCharSelector();
+            } else {
+                switchMenuTab('shop');
+                showShopFeedback(`ปลดล็อก ${hero.name} ได้ที่หน้านี้ (${hero.unlockCost} 🪙)`, saveData.gold < hero.unlockCost);
+            }
+        };
+        charSelectorEl.appendChild(card);
+
+        const pCanvas = card.querySelector('canvas');
+        const pCtx = pCanvas.getContext('2d');
+        pCtx.save();
+        pCtx.translate(22, 26);
+        if (!isUnlocked) pCtx.globalAlpha = 0.55;
+        drawHumanoidCharacter(pCtx, {
+            radius: 12,
+            facingX: 0.3,
+            facingY: 1,
+            walkCycle: 0.5,
+            isMoving: false,
+            appearance: hero.appearance
+        });
+        pCtx.restore();
+    });
+}
+
+// Page 2: Detailed Hero Upgrade & Unlock Cards
+function renderHeroUpgradeGrid() {
+    walletGoldDisplayEl.textContent = saveData.gold.toLocaleString();
+    heroUpgradeGridEl.innerHTML = '';
+
+    HERO_CLASSES.forEach(hero => {
+        const isUnlocked = saveData.unlockedHeroes.includes(hero.id);
+        const canAfford = saveData.gold >= hero.unlockCost;
+        const heroLvl = saveData.heroLevels[hero.id] || 1;
+        const maxHeroLvl = 10;
+        const upgradeCost = heroLvl * 50;
+
+        const card = document.createElement('div');
+        card.className = `char-card ${isUnlocked && hero.id === selectedHeroId ? 'selected' : ''} ${!isUnlocked ? 'locked' : ''}`;
+
+        let actionHtml = '';
+        if (!isUnlocked) {
+            actionHtml = `<div class="unlock-pill ${canAfford ? 'can-buy' : ''}">🔒 ปลดล็อก ${hero.unlockCost} 🪙</div>`;
+        } else {
+            const isMax = heroLvl >= maxHeroLvl;
+            actionHtml = `
+                <button type="button" class="hero-lvl-btn ${isMax ? 'maxed' : ''}">
+                    ${isMax ? '⭐ เลเวลสูงสุด (MAX)' : `⬆️ อัปเลเวล (${upgradeCost} 🪙)`}
+                </button>
+            `;
+        }
+
+        const bonusHpText = heroLvl > 1 ? ` [+${(heroLvl - 1) * 20} HP, +${(heroLvl - 1) * 8}% ATK]` : '';
+
+        card.innerHTML = `
+            <div style="flex:1;">
+                <div class="char-name" style="font-size:14px;">${hero.name} ${isUnlocked ? `<span style="color:#ffd700;">Lv.${heroLvl}</span>` : ''}</div>
+                <div class="char-bonus">${hero.bonusLabel}<span style="color:#00f0ff;">${bonusHpText}</span></div>
+                ${actionHtml}
+            </div>
+        `;
+
+        if (isUnlocked) {
+            const lvlBtn = card.querySelector('.hero-lvl-btn');
+            if (lvlBtn && heroLvl < maxHeroLvl) {
+                lvlBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    sfx.init();
+                    if (saveData.gold >= upgradeCost) {
+                        saveData.gold -= upgradeCost;
+                        saveData.heroLevels[hero.id] = heroLvl + 1;
+                        selectedHeroId = hero.id;
+                        saveData.selectedHero = hero.id;
+                        persistSaveData();
+                        sfx.playLevelUp();
+                        showShopFeedback(`⬆️ อัปเกรด ${hero.name} เป็น Lv.${heroLvl + 1}!`);
+                        renderMetaShop();
+                        initCharSelector();
+                        renderHeroUpgradeGrid();
+                        renderMapSelector();
+                    } else {
+                        sfx.playHit();
+                        showShopFeedback(`เหรียญทองไม่พอ (ต้องการ ${upgradeCost} 🪙)`, true);
+                    }
+                };
+            }
+        }
+
+        card.onclick = () => {
+            sfx.init();
+            if (isUnlocked) {
+                selectedHeroId = hero.id;
+                saveData.selectedHero = hero.id;
+                persistSaveData();
+                sfx.playGem();
+                renderHeroUpgradeGrid();
+                initCharSelector();
+            } else if (saveData.gold >= hero.unlockCost) {
+                saveData.gold -= hero.unlockCost;
+                saveData.unlockedHeroes.push(hero.id);
+                selectedHeroId = hero.id;
+                saveData.selectedHero = hero.id;
+                persistSaveData();
+                sfx.playLevelUp();
+                showShopFeedback(`🎉 ปลดล็อก "${hero.name}" สำเร็จ!`);
+                renderMetaShop();
+                initCharSelector();
+                renderHeroUpgradeGrid();
+                renderMapSelector();
+            } else {
+                sfx.playHit();
+                showShopFeedback(`ต้องใช้ ${hero.unlockCost} 🪙 เพื่อปลดล็อก ${hero.name}`, true);
+            }
+        };
+
+        heroUpgradeGridEl.appendChild(card);
+    });
+}
+
+/**
+ * ==========================================
+ * HUMANOID CHARACTER & WORLD RENDERING
+ * ==========================================
+ */
+function drawHumanoidCharacter(ctx, entity) {
+    const app = entity.appearance || HERO_CLASSES[0].appearance;
+    const r = entity.radius;
+    const scale = r / 15;
+    const facingRight = (entity.facingX || 0) >= 0;
+    const swing = entity.isMoving !== false ? Math.sin(entity.walkCycle || 0) * 5 * scale : 0;
+    const isHit = entity.hitFlash && entity.hitFlash > 0;
+
+    ctx.save();
+    ctx.scale(scale, scale);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cape (behind body)
+    if (app.cape) {
+        ctx.fillStyle = isHit ? '#ffffff' : app.cape;
+        ctx.beginPath();
+        ctx.moveTo(-6, -2);
+        ctx.lineTo(6, -2);
+        ctx.lineTo(facingRight ? -11 : 11, 13 + swing * 0.25);
+        ctx.lineTo(facingRight ? -2 : 2, 13 - swing * 0.25);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // Legs
+    ctx.strokeStyle = isHit ? '#e2e8f0' : '#1e293b';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, 7);
+    ctx.lineTo(-4 - swing * 0.5, 14);
+    ctx.moveTo(4, 7);
+    ctx.lineTo(4 + swing * 0.5, 14);
+    ctx.stroke();
+
+    // Torso / Outfit
+    ctx.fillStyle = isHit ? '#ffffff' : app.outfit;
+    ctx.beginPath();
+    ctx.roundRect(-7, -3, 14, 12, 4);
+    ctx.fill();
+
+    // Belt / Trim
+    ctx.fillStyle = isHit ? '#fef08a' : (app.hatTrim || '#ffd700');
+    ctx.fillRect(-7, 4, 14, 2.5);
+
+    // Head
+    ctx.fillStyle = isHit ? '#ffffff' : app.skin;
+    ctx.beginPath();
+    ctx.arc(0, -10, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes
+    const eyeOffX = facingRight ? 2.5 : -2.5;
+    ctx.fillStyle = app.eyeColor || '#0f172a';
+    ctx.beginPath();
+    ctx.arc(eyeOffX - 2, -10, 1.4, 0, Math.PI * 2);
+    ctx.arc(eyeOffX + 2.5, -10, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Headgear
+    if (app.hairStyle === 'hat') {
+        ctx.fillStyle = app.hatColor;
+        ctx.beginPath();
+        ctx.ellipse(0, -15, 12, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-7, -15);
+        ctx.lineTo(7, -15);
+        ctx.lineTo(facingRight ? -3 : 3, -27);
+        ctx.closePath();
+        ctx.fill();
+    } else if (app.hairStyle === 'helm' || app.hairStyle === 'hood' || app.hairStyle === 'bandana') {
+        ctx.fillStyle = app.hatColor;
+        ctx.beginPath();
+        ctx.arc(0, -11, 8.6, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = app.hatTrim || '#fbbf24';
+        ctx.fillRect(-8, -13, 16, 2.5);
+    } else if (app.hairStyle === 'horns') {
+        ctx.fillStyle = app.hatColor;
+        ctx.beginPath();
+        ctx.moveTo(-6, -15);
+        ctx.lineTo(-11, -24);
+        ctx.lineTo(-2, -17);
+        ctx.moveTo(6, -15);
+        ctx.lineTo(11, -24);
+        ctx.lineTo(2, -17);
+        ctx.fill();
+    }
+
+    // Weapon in hand
+    const handX = facingRight ? 9 : -9;
+    const handY = 2 + swing * 0.3;
+    ctx.save();
+    ctx.translate(handX, handY);
+    if (!facingRight) ctx.scale(-1, 1);
+
+    if (app.weapon === 'staff') {
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 8);
+        ctx.lineTo(3, -12);
+        ctx.stroke();
+        ctx.fillStyle = '#00f0ff';
+        ctx.beginPath();
+        ctx.arc(3, -14, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (app.weapon === 'sword' || app.weapon === 'greatsword') {
+        const len = app.weapon === 'greatsword' ? 18 : 13;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-1.5, -len, 3, len);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-4, -1, 8, 2.5);
+    } else if (app.weapon === 'kunai' || app.weapon === 'dagger') {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(0, -9);
+        ctx.lineTo(3, 0);
+        ctx.lineTo(-3, 0);
+        ctx.closePath();
+        ctx.fill();
+    } else if (app.weapon === 'axe') {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 7);
+        ctx.lineTo(0, -11);
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(2, -9, 5, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function render() {
+    const mapTheme = MAPS.find(m => m.id === selectedMapId) || MAPS[0];
+
+    ctx.fillStyle = mapTheme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle Spotlight centered on screen
+    const spotGrad = ctx.createRadialGradient(
+        canvas.width / 2, canvas.height / 2, 40,
+        canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.65
+    );
+    spotGrad.addColorStop(0, mapTheme.spotInner);
+    spotGrad.addColorStop(1, mapTheme.spotOuter);
+    ctx.fillStyle = spotGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+    const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+    const camX = canvas.width / 2 - player.x + shakeX;
+    const camY = canvas.height / 2 - player.y + shakeY;
+    ctx.translate(camX, camY);
+
+    // Procedural Infinite Tile Grid & Map Decorations
+    const tileSize = 140;
+    const startCol = Math.floor((player.x - canvas.width / 2) / tileSize) - 1;
+    const endCol = Math.ceil((player.x + canvas.width / 2) / tileSize) + 1;
+    const startRow = Math.floor((player.y - canvas.height / 2) / tileSize) - 1;
+    const endRow = Math.ceil((player.y + canvas.height / 2) / tileSize) + 1;
+
+    ctx.strokeStyle = mapTheme.gridStroke;
+    ctx.lineWidth = 1;
+
+    for (let col = startCol; col <= endCol; col++) {
+        for (let row = startRow; row <= endRow; row++) {
+            const tx = col * tileSize;
+            const ty = row * tileSize;
+            ctx.strokeRect(tx, ty, tileSize, tileSize);
+
+            const hash = Math.abs(Math.sin(col * 12.9898 + row * 78.233) * 43758.5453) % 1;
+            if (hash < 0.14) {
+                ctx.strokeStyle = mapTheme.runeStroke;
+                ctx.beginPath();
+                ctx.arc(tx + tileSize * 0.5, ty + tileSize * 0.5, 34, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.strokeStyle = mapTheme.gridStroke;
+            } else if (hash < 0.28) {
+                ctx.fillStyle = mapTheme.crystalFill;
+                ctx.beginPath();
+                ctx.moveTo(tx + 40, ty + 25);
+                ctx.lineTo(tx + 48, ty + 42);
+                ctx.lineTo(tx + 32, ty + 42);
+                ctx.closePath();
+                ctx.fill();
+            } else if (hash < 0.42) {
+                ctx.fillStyle = mapTheme.rockFill;
+                ctx.beginPath();
+                ctx.ellipse(tx + 95, ty + 90, 12, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+
+    // Draw Damage Aura / Black Hole under characters
+    if (player.skills.aura > 0) {
+        const isEvo = !!player.evolved.aura;
+        const lvl = player.skills.aura;
+        const auraR = isEvo ? 175 : (75 + lvl * 22);
+        ctx.save();
+        if (eyeComfortMode) ctx.globalAlpha = 0.45;
+        const auraGrad = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, auraR);
+        if (isEvo) {
+            auraGrad.addColorStop(0, 'rgba(15, 5, 30, 0.7)');
+            auraGrad.addColorStop(0.7, 'rgba(168, 85, 247, 0.25)');
+            auraGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        } else {
+            auraGrad.addColorStop(0, 'rgba(0, 240, 255, 0.04)');
+            auraGrad.addColorStop(0.85, 'rgba(0, 240, 255, 0.16)');
+            auraGrad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+        }
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isEvo ? 'rgba(192, 132, 252, 0.4)' : 'rgba(0, 240, 255, 0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Draw XP Gems, Gold Coins & Healing Hearts (Viewport culled)
+    const viewHalfW = canvas.width * 0.5 + 80;
+    const viewHalfH = canvas.height * 0.5 + 80;
+    for (const g of gems) {
+        if (Math.abs(g.x - player.x) > viewHalfW || Math.abs(g.y - player.y) > viewHalfH) continue;
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        if (g.isHeal) {
+            ctx.fillStyle = '#ff3366';
+            if (!eyeComfortMode) {
+                ctx.shadowColor = '#ff3366';
+                ctx.shadowBlur = 6;
+            }
+            ctx.font = '15px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('❤️', 0, 0);
+        } else if (g.isGold) {
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(-2, -2, g.radius * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            ctx.fillStyle = g.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -g.radius);
+            ctx.lineTo(g.radius * 0.75, 0);
+            ctx.lineTo(0, g.radius);
+            ctx.lineTo(-g.radius * 0.75, 0);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    // Draw Enemies (sorted by Y for depth)
+    const sortedEnemies = [...enemies].sort((a, b) => a.y - b.y);
+    for (const e of sortedEnemies) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        drawHumanoidCharacter(ctx, e);
+
+        const eLvl = e.level || 1;
+        const yOff = -e.radius * 1.75;
+
+        // Show Enemy Level tag when Lv.2+ (or always for Boss)
+        if (eLvl >= 2 || e.type === 'boss') {
+            ctx.font = '700 11px Kanit, sans-serif';
+            ctx.textAlign = 'center';
+            const lvlColor = e.type === 'boss' ? '#ff3366' : (eLvl >= 6 ? '#ffd700' : (eLvl >= 4 ? '#38bdf8' : '#cbd5e1'));
+            const label = e.type === 'boss' ? `BOSS Lv.${eLvl}` : `Lv.${eLvl}`;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+            ctx.fillText(label, 1, yOff - 5);
+            ctx.fillStyle = lvlColor;
+            ctx.fillText(label, 0, yOff - 6);
+        }
+
+        // Health bar for Boss or damaged Tanks / High-level enemies
+        if (e.type === 'boss' || (e.hp < e.maxHp && (e.type === 'tank' || eLvl >= 3))) {
+            const barW = e.type === 'boss' ? 68 : 34;
+            const barH = e.type === 'boss' ? 7 : 4;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(-barW / 2, yOff, barW, barH);
+            ctx.fillStyle = e.type === 'boss' ? '#ff3366' : '#fb923c';
+            ctx.fillRect(-barW / 2, yOff, barW * Math.max(0, e.hp / e.maxHp), barH);
+        }
+        ctx.restore();
+    }
+
+    // Draw Player (blink when invulnerable)
+    if (player.invulnTimer <= 0 || Math.floor(player.invulnTimer * 20) % 2 === 0) {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        // Clear Locator Ring under player so you never lose track of your character
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, player.radius * 0.85, player.radius * 1.35, player.radius * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        drawHumanoidCharacter(ctx, player);
+        ctx.restore();
+    }
+
+    // Draw Orbiting Fireballs
+    if (player.skills.fireballs > 0) {
+        const isEvo = !!player.evolved.fireballs;
+        const count = isEvo ? 7 : player.skills.fireballs;
+        const orbitRadius = isEvo ? 105 : (68 + count * 4);
+        const outerR = isEvo ? 14 : 10;
+        for (let i = 0; i < count; i++) {
+            const ang = player.fireballAngle + (i * Math.PI * 2) / count;
+            const fx = player.x + Math.cos(ang) * orbitRadius;
+            const fy = player.y + Math.sin(ang) * orbitRadius;
+            ctx.save();
+            if (eyeComfortMode) ctx.globalAlpha = 0.55;
+            ctx.fillStyle = isEvo ? '#ff0055' : '#ff6b00';
+            if (!eyeComfortMode) {
+                ctx.shadowColor = isEvo ? '#ffd700' : '#ffaa00';
+                ctx.shadowBlur = 8;
+            }
+            ctx.beginPath();
+            ctx.arc(fx, fy, outerR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(fx, fy, outerR * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    // Draw Magic Bolt Projectiles
+    for (const p of projectiles) {
+        ctx.save();
+        if (eyeComfortMode) ctx.globalAlpha = 0.5;
+        ctx.fillStyle = p.isEvo ? '#ffd700' : '#00f0ff';
+        if (!eyeComfortMode) {
+            ctx.shadowColor = p.isEvo ? '#ff007f' : '#00f0ff';
+            ctx.shadowBlur = 6;
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Draw Shadow Boomerangs
+    for (const b of boomerangs) {
+        ctx.save();
+        if (eyeComfortMode) ctx.globalAlpha = 0.55;
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.rot);
+        ctx.strokeStyle = b.isEclipse ? '#ff5500' : (b.isEvo ? '#ffd700' : '#f472b6');
+        ctx.lineWidth = b.isEclipse ? 7 : (b.isEvo ? 5 : 3.5);
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius, 0, b.isEclipse ? Math.PI * 1.85 : Math.PI * 1.55);
+        ctx.stroke();
+        if (b.isEclipse) {
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.radius * 0.65, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // Draw Lightning Bolts
+    for (const bolt of lightningBolts) {
+        ctx.save();
+        ctx.strokeStyle = bolt.isEvo ? '#fde047' : '#38bdf8';
+        ctx.lineWidth = bolt.isEvo ? 3.5 : 2.5;
+        ctx.globalAlpha = Math.min(1, bolt.life * 5);
+        ctx.beginPath();
+        ctx.moveTo(bolt.x1, bolt.y1);
+        const midX = (bolt.x1 + bolt.x2) / 2 + (Math.random() - 0.5) * 24;
+        const midY = (bolt.y1 + bolt.y2) / 2 + (Math.random() - 0.5) * 24;
+        ctx.lineTo(midX, midY);
+        ctx.lineTo(bolt.x2, bolt.y2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Draw Floating Damage & Pickup Texts
+    ctx.font = '700 14px Kanit, sans-serif';
+    ctx.textAlign = 'center';
+    for (const ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+    }
+
+    // Restore Camera Transform before drawing Screen-Space UI
+    ctx.restore();
+
+    // Draw Virtual Touch Joystick Overlay (Screen Space)
+    if (joystick.active) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(joystick.originX, joystick.originY, 55, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const knobX = joystick.originX + joystick.dx * 55;
+        const knobY = joystick.originY + joystick.dy * 55;
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.5)';
+        ctx.beginPath();
+        ctx.arc(knobX, knobY, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+function gameLoop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    update(dt);
+    render();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Button Bindings
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-restart').addEventListener('click', startGame);
+document.getElementById('btn-home').addEventListener('click', goToMainMenu);
+document.getElementById('btn-pause').addEventListener('click', pauseGame);
+document.getElementById('btn-resume').addEventListener('click', resumeGame);
+tabPlayBtn.addEventListener('click', () => switchMenuTab('play'));
+tabShopBtn.addEventListener('click', () => switchMenuTab('shop'));
+document.getElementById('btn-goto-maps').addEventListener('click', () => switchMenuTab('shop'));
+document.getElementById('btn-back-to-play').addEventListener('click', () => switchMenuTab('play'));
+document.getElementById('btn-mute').addEventListener('click', (e) => {
+    sfx.init();
+    const isMuted = sfx.toggleMute();
+    e.currentTarget.textContent = isMuted ? '🔇' : '🔊';
+});
+
+document.getElementById('btn-comfort').addEventListener('click', (e) => {
+    eyeComfortMode = !eyeComfortMode;
+    e.currentTarget.style.borderColor = eyeComfortMode ? '#00ff88' : 'rgba(255, 255, 255, 0.2)';
+    e.currentTarget.style.background = eyeComfortMode ? 'rgba(0, 255, 136, 0.2)' : 'rgba(15, 23, 42, 0.85)';
+    floatingTexts.push({
+        x: player.x,
+        y: player.y - 34,
+        text: eyeComfortMode ? '👁️ เปิดโหมดสบายตา' : '✨ เปิดเอฟเฟกต์เต็มรูปแบบ',
+        color: '#00ff88',
+        life: 1.1,
+        vy: -30
+    });
+});
+
+// Initialize on window load
+window.onload = function () {
+    loadSaveData();
+    renderMetaShop();
+    initCharSelector();
+    renderHeroUpgradeGrid();
+    renderMapSelector();
+    updateCurrentMapLabel();
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
