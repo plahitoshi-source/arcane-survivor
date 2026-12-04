@@ -1290,8 +1290,8 @@
                     tier: tier,
                     archetype: 'dasher',
                     isBoss: false,
-                    bodyColor: '#0f172a',
-                    bandColor: '#f43f5e',
+                    bodyColor: '#be123c',
+                    bandColor: '#fde047',
                     hitFlash: 0,
                     slowTimer: 0,
                     walkAnim: Math.random() * 6
@@ -1975,7 +1975,9 @@
                                 hp: e.hp, maxHp: e.maxHp, tier: e.tier,
                                 archetype: e.archetype, bossName: e.bossName,
                                 isBoss: e.isBoss, isStageBoss: e.isStageBoss,
-                                bodyColor: e.bodyColor, bandColor: e.bandColor
+                                bodyColor: e.bodyColor || '#475569',
+                                bandColor: e.bandColor || '#38bdf8',
+                                walkAnim: e.walkAnim || 0
                             })),
                             gems: gems.slice(0, 60),
                             coins: coins.slice(0, 50),
@@ -2175,28 +2177,34 @@
 
         // Drawing Helpers
         function drawHumanoid(x, y, r, outfit, walkAnim, isEnemy, hitFlash) {
-            const bob = Math.sin(walkAnim) * 2.2;
+            const safeAnim = Number.isFinite(walkAnim) ? walkAnim : 0;
+            const bob = Math.sin(safeAnim) * 2.2;
+            const safeOutfit = outfit || { robe: '#2563eb', hat: '#1d4ed8', staff: '#facc15', body: '#64748b', band: '#38bdf8' };
+
             // Shadow
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
             ctx.beginPath();
             ctx.ellipse(x, y + r * 0.85, r * 0.85, r * 0.35, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // Body / Robe
-            ctx.fillStyle = hitFlash > 0 ? '#ffffff' : (isEnemy ? outfit.body : outfit.robe);
+            // Body / Robe with crisp outline
+            ctx.fillStyle = hitFlash > 0 ? '#ffffff' : (isEnemy ? (safeOutfit.body || '#64748b') : (safeOutfit.robe || '#2563eb'));
+            ctx.strokeStyle = isEnemy ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.roundRect(x - r * 0.65, y - r * 0.25 + bob, r * 1.3, r * 1.1, 6);
             ctx.fill();
+            ctx.stroke();
 
             // Head
-            ctx.fillStyle = hitFlash > 0 ? '#ffffff' : (isEnemy ? '#94a3b8' : '#fde68a');
+            ctx.fillStyle = hitFlash > 0 ? '#ffffff' : (isEnemy ? '#cbd5e1' : '#fde68a');
             ctx.beginPath();
             ctx.arc(x, y - r * 0.45 + bob, r * 0.52, 0, Math.PI * 2);
             ctx.fill();
 
             if (!isEnemy) {
                 // Wizard Hat
-                ctx.fillStyle = outfit.hat;
+                ctx.fillStyle = safeOutfit.hat || '#1d4ed8';
                 ctx.beginPath();
                 ctx.moveTo(x - r * 0.75, y - r * 0.65 + bob);
                 ctx.lineTo(x + r * 0.75, y - r * 0.65 + bob);
@@ -2205,7 +2213,7 @@
                 ctx.fill();
 
                 // Staff
-                ctx.strokeStyle = outfit.staff;
+                ctx.strokeStyle = safeOutfit.staff || '#facc15';
                 ctx.lineWidth = 3;
                 ctx.beginPath();
                 ctx.moveTo(x + r * 0.75, y + r * 0.7 + bob);
@@ -2213,7 +2221,7 @@
                 ctx.stroke();
             } else {
                 // Enemy Headband / Crown
-                ctx.fillStyle = outfit.band;
+                ctx.fillStyle = safeOutfit.band || '#38bdf8';
                 ctx.fillRect(x - r * 0.52, y - r * 0.6 + bob, r * 1.04, r * 0.22);
             }
         }
