@@ -203,6 +203,17 @@
 
         <!-- Compact Skill Chips Bar -->
         <div id="skill-chips" class="flex flex-wrap items-center gap-1 max-h-14 overflow-hidden"></div>
+
+        <!-- Stage Boss Health Bar -->
+        <div id="boss-hud" class="hidden w-full max-w-xl mx-auto mt-1 glass-hud px-3 py-2 rounded-2xl border border-amber-400/50 shadow-lg">
+            <div class="flex items-center justify-between text-xs font-extrabold mb-1">
+                <span id="boss-name" class="text-amber-300 flex items-center gap-1">👑 ราชันย์แห่งป่าเอลเดอร์</span>
+                <span id="boss-hp-text" class="text-rose-300">5000 / 5000</span>
+            </div>
+            <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-rose-500/40">
+                <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 transition-all duration-150" style="width: 100%"></div>
+            </div>
+        </div>
     </div>
 
     <!-- Main Menu Overlay -->
@@ -549,6 +560,8 @@
         let lightningBolts = [];
         let chests = [];
         let chestSpawnTimer = 15;
+        let lastSwarmMinute = 0;
+        let spawnedBossMarks = {};
 
         let elapsedTime = 0;
         let killCount = 0;
@@ -602,17 +615,21 @@
             { id: 'duplicator', name: 'อัญมณีทวีคูณ', icon: '💎', type: 'passive', maxLv: 2, desc: 'เพิ่มจำนวนกระสุนและวัตถุที่ยิงออกจากอาวุธ +1 ชิ้น!' },
             { id: 'vampire', name: 'เขี้ยวแวมไพร์ดูดเลือด', icon: '🧛', type: 'passive', maxLv: 4, desc: 'มีโอกาสดูดเลือดฟื้นฟู +3 HP เมื่อสังหารศัตรูได้' },
             { id: 'greed', name: 'ตรามหาเศรษฐี', icon: '👑', type: 'passive', maxLv: 4, desc: 'เพิ่มจำนวนเหรียญทองที่ดรอป +25% ต่อขั้น' },
-            { id: 'thorn', name: 'เกราะหนามสะท้อนกลับ', icon: '🌵', type: 'passive', maxLv: 4, desc: 'สะท้อนดาเมจกลับใส่ศัตรูที่เข้ามาชน +35% ต่อขั้น' }
+            { id: 'thorn', name: 'เกราะหนามสะท้อนกลับ', icon: '🌵', type: 'passive', maxLv: 4, desc: 'สะท้อนความเสียหายกลับใส่ศัตรูที่เข้ามาชนตัวละคร' }
         ];
 
-        // Input Listeners
+        // Input Listeners (Supports WASD regardless of Thai/English keyboard layout + Arrow Keys)
         window.addEventListener('keydown', e => {
             keys[e.key.toLowerCase()] = true;
+            keys[e.code] = true;
             if (e.key === 'Escape' && (gameState === 'PLAYING' || gameState === 'PAUSED')) {
                 togglePause();
             }
         });
-        window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+        window.addEventListener('keyup', e => {
+            keys[e.key.toLowerCase()] = false;
+            keys[e.code] = false;
+        });
 
         canvas.addEventListener('touchstart', e => {
             if (gameState !== 'PLAYING') return;
@@ -906,6 +923,9 @@
             lightningBolts = [];
             chests = [];
             chestSpawnTimer = 12;
+            lastSwarmMinute = 0;
+            spawnedBossMarks = {};
+            document.getElementById('boss-hud').classList.add('hidden');
 
             elapsedTime = 0;
             killCount = 0;
@@ -935,316 +955,8 @@
             renderSkillChips();
         }
 
-        document.getElementById('btn-start').onclick = startGame;
-        document.getElementById('btn-restart').onclick = () => {
-            document.getElementById('gameover-modal').classList.add('hidden');
-            document.getElementById('hud').classList.add('hidden');
-            document.getElementById('menu-modal').classList.remove('hidden');
-            gameState = 'MENU';
-            renderMenuUI();
-        };
-
-        document.getElementById('btn-eye').onclick = () => {
-            eyeComfortMode = !eyeComfortMode;
-            const btn = document.getElementById('btn-eye');
-            btn.style.opacity = eyeComfortMode ? '1' : '0.5';
-            addFloatingText(player.x, player.y - 30, eyeComfortMode ? 'เปิดโหมดสบายตา 👁️' : 'ปิดโหมดสบายตา', '#38bdf8', true);
-        };
-
-        document.getElementById('btn-mute').onclick = () => {
-            sfx.muted = !sfx.muted;
-            document.getElementById('btn-mute').textContent = sfx.muted ? '🔇' : '🔊';
-        };
-
-        function togglePause() {
-            if (gameState === 'PLAYING') {
-                gameState = 'PAUSED';
-                document.getElementById('pause-modal').classList.remove('hidden');
-            } else if (gameState === 'PAUSED') {
-                gameState = 'PLAYING';
-                document.getElementById('pause-modal').classList.add('hidden');
-            }
-        }
-        document.getElementById('btn-pause').onclick = togglePause;
-        document.getElementById('btn-resume').onclick = togglePause;
-
-        document.getElementById('btn-quit').onclick = () => {
-            const timeBonus = Math.floor(elapsedTime / 15);
-            const totalEarned = runCoins + timeBonus;
-            saveData.coins += totalEarned;
-            writeSave();
-            document.getElementById('pause-modal').classList.add('hidden');
-            document.getElementById('hud').classList.add('hidden');
-            document.getElementById('menu-modal').classList.remove('hidden');
-            gameState = 'MENU';
-            renderMenuUI();
-        };
-
-        // Helper Functions
-        function addFloatingText(x, y, text, color = '#ffffff', isCrit = false) {
-            if (eyeComfortMode && !isCrit && floatingTexts.length > 12) return;
-            // Cluster nearby non-crit damage numbers
-            if (!isCrit && text.startsWith('-')) {
-                const dmgVal = parseInt(text.replace('-', ''), 10);
-                if (!isNaN(dmgVal)) {
-                    for (let i = floatingTexts.length - 1; i >= 0; i--) {
-                        const ft = floatingTexts[i];
-                        if (!ft.isCrit && ft.dmgSum && Math.hypot(ft.x - x, ft.y - y) < 34) {
-                            ft.dmgSum += dmgVal;
-                            ft.text = `-${ft.dmgSum}`;
-                            ft.life = 0.55;
-                            return;
-                        }
-                    }
-                    floatingTexts.push({ x, y, text, color, isCrit, dmgSum: dmgVal, life: 0.55 });
-                    return;
-                }
-            }
-            if (floatingTexts.length < 30) {
-                floatingTexts.push({ x, y, text, color, isCrit, life: isCrit ? 0.8 : 0.6 });
-            }
-        }
-
-        function getNearestEnemy(x, y, maxRange = 900) {
-            let best = null;
-            let bestDist = maxRange;
-            for (let i = 0; i < enemies.length; i++) {
-                const e = enemies[i];
-                const d = Math.hypot(e.x - x, e.y - y);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = e;
-                }
-            }
-            return best;
-        }
-
-        function hurtPlayer(rawDmg) {
-            if (player.invuln > 0 || gameState !== 'PLAYING') return;
-            const valorLv = player.skills.knight_valor || 0;
-            const reduction = Math.min(0.6, valorLv * 0.10);
-            const finalDmg = Math.max(1, Math.round(rawDmg * (1 - reduction)));
-
-            player.hp -= finalDmg;
-            player.invuln = 0.45;
-            sfx.playHurt();
-            addFloatingText(player.x, player.y - 24, `-${finalDmg}`, '#f43f5e', true);
-
-            // Knight Valor Shockwave
-            if (valorLv > 0) {
-                for (let i = enemies.length - 1; i >= 0; i--) {
-                    const e = enemies[i];
-                    const d = Math.hypot(e.x - player.x, e.y - player.y);
-                    if (d < 150) {
-                        damageEnemy(e, 25 * valorLv * player.dmgMult, false);
-                        if (d > 0) {
-                            e.x += ((e.x - player.x) / d) * 45;
-                            e.y += ((e.y - player.y) / d) * 45;
-                        }
-                    }
-                }
-            }
-
-            if (player.hp <= 0) {
-                player.hp = 0;
-                updateHUD();
-                gameOver();
-            } else {
-                updateHUD();
-            }
-        }
-
-        function gameOver() {
-            gameState = 'GAMEOVER';
-            const timeBonus = Math.floor(elapsedTime / 10);
-            const killBonus = Math.floor(killCount / 20);
-            const totalEarned = runCoins + timeBonus + killBonus;
-            saveData.coins += totalEarned;
-            writeSave();
-
-            const mins = String(Math.floor(elapsedTime / 60)).padStart(2, '0');
-            const secs = String(Math.floor(elapsedTime % 60)).padStart(2, '0');
-            document.getElementById('go-time').textContent = `${mins}:${secs}`;
-            document.getElementById('go-level').textContent = `Lv. ${player.level}`;
-            document.getElementById('go-kills').textContent = killCount;
-            document.getElementById('go-coins').textContent = `+${totalEarned} 🪙`;
-            document.getElementById('gameover-modal').classList.remove('hidden');
-        }
-
-        function gainXP(amount) {
-            if (gameState !== 'PLAYING') return;
-            player.xp += amount;
-            if (player.xp >= player.nextXp) {
-                player.xp -= player.nextXp;
-                player.level++;
-                player.nextXp = Math.round(player.nextXp * 1.24 + 6);
-                sfx.playLevelUp();
-                openLevelUpModal();
-            }
-            updateHUD();
-        }
-
-        function openLevelUpModal() {
-            gameState = 'LEVELUP';
-            const choices = [];
-
-            // 1. Check Mythic Fusions
-            for (const f of FUSIONS) {
-                if (!player.fusions[f.id] && player.evolutions[f.req1] && player.evolutions[f.req2]) {
-                    choices.push({ ...f, isFusion: true });
-                }
-            }
-
-            // 2. Check Evolutions
-            for (const evo of EVOLUTIONS) {
-                if (!player.evolutions[evo.id] && (player.skills[evo.weapon] || 0) >= 4 && (player.skills[evo.passive] || 0) >= 1) {
-                    choices.push({ ...evo, isEvo: true });
-                }
-            }
-
-            // 3. Regular Upgrades
-            const available = UPGRADE_POOL.filter(u => (player.skills[u.id] || 0) < u.maxLv);
-            while (choices.length < 3 && available.length > 0) {
-                const idx = Math.floor(Math.random() * available.length);
-                const pick = available.splice(idx, 1)[0];
-                choices.push({ ...pick, curLv: player.skills[pick.id] || 0 });
-            }
-
-            // 4. Limit Break Infinite Upgrades when everything is maxed
-            const limitBreaks = [
-                { id: 'lb_atk', name: 'ปลดขีดจำกัด: พลังทำลายล้าง', icon: '⚔️', isLimit: true, desc: 'เพิ่มดาเมจอาวุธและสกิลทั้งหมด +12% แบบไร้ขีดจำกัด!' },
-                { id: 'lb_cdr', name: 'ปลดขีดจำกัด: เร่งร่ายเวท', icon: '⚡', isLimit: true, desc: 'เร่งความเร็วคูลดาวน์อาวุธทุกชนิด +8% แบบไร้ขีดจำกัด!' },
-                { id: 'lb_gold', name: 'ถุงทองราชันย์ & ฟื้นพลัง', icon: '💰', isLimit: true, desc: 'รับทันที +35 🪙 และฟื้นฟูพลังชีวิต +50 หน่วย!' }
-            ];
-            while (choices.length < 3) {
-                choices.push(limitBreaks[choices.length % limitBreaks.length]);
-            }
-
-            const container = document.getElementById('upgrade-cards');
-            container.innerHTML = '';
-            choices.slice(0, 3).forEach(ch => {
-                const card = document.createElement('div');
-                let cardStyle = 'upgrade-card';
-                let badge = `<span class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[11px] font-bold">Lv.${(ch.curLv || 0) + 1}</span>`;
-
-                if (ch.isFusion) {
-                    cardStyle = 'mythic-card';
-                    badge = `<span class="px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-extrabold">👑 MYTHIC FUSION</span>`;
-                } else if (ch.isEvo) {
-                    cardStyle = 'evo-card';
-                    badge = `<span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-extrabold">⭐ วิวัฒนาการขั้นเทพ</span>`;
-                } else if (ch.isLimit) {
-                    cardStyle = 'limit-card';
-                    badge = `<span class="px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[11px] font-extrabold">∞ LIMIT BREAK</span>`;
-                }
-
-                card.className = `${cardStyle} rounded-2xl p-4 flex flex-col items-center text-center justify-between gap-2.5 cursor-pointer`;
-                card.innerHTML = `
-                    <div class="w-14 h-14 rounded-2xl bg-slate-900/80 border border-white/15 flex items-center justify-center text-3xl shadow-inner">
-                        ${ch.icon}
-                    </div>
-                    <div>${badge}</div>
-                    <div class="font-extrabold text-base text-white">${ch.name}</div>
-                    <p class="text-xs text-slate-300 leading-relaxed">${ch.desc}</p>
-                `;
-                card.onclick = () => selectUpgrade(ch);
-                container.appendChild(card);
-            });
-
-            document.getElementById('levelup-modal').classList.remove('hidden');
-        }
-
-        function selectUpgrade(ch) {
-            if (ch.isFusion) {
-                player.fusions[ch.id] = true;
-                player.dmgMult += 0.25;
-            } else if (ch.isEvo) {
-                player.evolutions[ch.id] = true;
-                player.dmgMult += 0.15;
-            } else if (ch.isLimit) {
-                if (ch.id === 'lb_atk') player.dmgMult += 0.12;
-                else if (ch.id === 'lb_cdr') player.cdrMult = Math.max(0.25, player.cdrMult * 0.92);
-                else if (ch.id === 'lb_gold') {
-                    runCoins += 35;
-                    player.hp = Math.min(player.maxHp, player.hp + 50);
-                }
-            } else {
-                player.skills[ch.id] = (player.skills[ch.id] || 0) + 1;
-                if (ch.id === 'speed') player.speed *= 1.12;
-                if (ch.id === 'magnet') player.magnet *= 1.30;
-                if (ch.id === 'regen') {
-                    player.maxHp += 25;
-                    player.hp = Math.min(player.maxHp, player.hp + 35);
-                }
-                if (ch.id === 'mage_mastery') {
-                    player.cdrMult = Math.max(0.3, player.cdrMult * 0.90);
-                    player.magnet *= 1.15;
-                }
-                if (ch.id === 'area_tome') player.areaMult += 0.15;
-                if (ch.id === 'duplicator') player.bonusProj += 1;
-                if (ch.id === 'greed') player.goldMult += 0.25;
-            }
-
-            document.getElementById('levelup-modal').classList.add('hidden');
-            gameState = 'PLAYING';
-            updateHUD();
-            renderSkillChips();
-        }
-
-        function updateHUD() {
-            if (!player) return;
-            const xpPct = Math.min(100, (player.xp / player.nextXp) * 100);
-            document.getElementById('xp-bar').style.width = `${xpPct}%`;
-            document.getElementById('xp-text').textContent = `LV. ${player.level} (${Math.floor(player.xp)} / ${player.nextXp} XP)`;
-
-            const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
-            document.getElementById('hp-bar').style.width = `${hpPct}%`;
-            document.getElementById('hp-text').textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
-
-            document.getElementById('kill-text').textContent = killCount;
-            document.getElementById('run-coin-text').textContent = runCoins;
-
-            const mins = String(Math.floor(elapsedTime / 60)).padStart(2, '0');
-            const secs = String(Math.floor(elapsedTime % 60)).padStart(2, '0');
-            document.getElementById('timer-text').textContent = `${mins}:${secs}`;
-        }
-
-        function renderSkillChips() {
-            const box = document.getElementById('skill-chips');
-            box.innerHTML = '';
-
-            // Fusions
-            for (const f of FUSIONS) {
-                if (player.fusions[f.id]) {
-                    const el = document.createElement('span');
-                    el.className = 'skill-chip mythic';
-                    el.innerHTML = `<span>${f.icon}</span><span class="font-bold">${f.name}</span>`;
-                    box.appendChild(el);
-                }
-            }
-            // Evolutions
-            for (const evo of EVOLUTIONS) {
-                if (player.evolutions[evo.id]) {
-                    const el = document.createElement('span');
-                    el.className = 'skill-chip evolved';
-                    el.innerHTML = `<span>${evo.icon}</span><span class="font-bold">MAX★</span>`;
-                    box.appendChild(el);
-                }
-            }
-            // Regular Skills
-            for (const u of UPGRADE_POOL) {
-                const lv = player.skills[u.id] || 0;
-                if (lv > 0) {
-                    const el = document.createElement('span');
-                    el.className = 'skill-chip text-slate-200';
-                    el.innerHTML = `<span>${u.icon}</span><span>Lv.${lv}</span>`;
-                    box.appendChild(el);
-                }
-            }
-        }
-
-        // Enemy Spawning & Damage
-        function spawnEnemy(isBoss = false) {
+        // Enemy Spawning & Damage (Normal, Ranged Mage, Shadow Dasher, Stage Boss)
+        function spawnEnemy(archetype = 'normal') {
             const ang = Math.random() * Math.PI * 2;
             const dist = Math.max(width, height) * 0.62 + 80;
             const tier = 1 + Math.floor(elapsedTime / 14) + Math.floor(player.level / 3);
@@ -1259,19 +971,122 @@
             ];
             const palette = tierColors[Math.min(tierColors.length - 1, Math.floor((tier - 1) / 3))];
 
+            if (archetype === 'stage_boss') {
+                const mapId = player.mapData ? player.mapData.id : 'forest';
+                const bossInfo = {
+                    forest: { name: '👑 ราชันย์แห่งป่าเอลเดอร์', body: '#065f46', band: '#fde047' },
+                    volcano: { name: '🔥 จ้าวอสูรลาวาอิกนิส', body: '#991b1b', band: '#fb923c' },
+                    ice: { name: '❄️ มังกรเหมันต์ฟรอสต์', body: '#075985', band: '#7dd3fc' }
+                }[mapId] || { name: '👑 จ้าวอสูรบรรพกาล', body: '#7f1d1d', band: '#fde047' };
+
+                const bossHp = Math.round(3200 * scale);
+                enemies.push({
+                    x: player.x + Math.cos(ang) * dist,
+                    y: player.y + Math.sin(ang) * dist,
+                    radius: 38,
+                    hp: bossHp,
+                    maxHp: bossHp,
+                    speed: 88,
+                    dmg: 28 * (1 + (tier - 1) * 0.12),
+                    xp: 120,
+                    tier: tier,
+                    archetype: 'stage_boss',
+                    bossName: bossInfo.name,
+                    isBoss: true,
+                    isStageBoss: true,
+                    shootTimer: 2.2,
+                    bodyColor: bossInfo.body,
+                    bandColor: bossInfo.band,
+                    hitFlash: 0,
+                    slowTimer: 0,
+                    walkAnim: 0
+                });
+                addFloatingText(player.x, player.y - 60, `⚠️ ${bossInfo.name} ปรากฏตัว!`, '#fde047', true);
+                return;
+            }
+
+            if (archetype === 'mini_boss') {
+                enemies.push({
+                    x: player.x + Math.cos(ang) * dist,
+                    y: player.y + Math.sin(ang) * dist,
+                    radius: 28,
+                    hp: 520 * scale,
+                    maxHp: 520 * scale,
+                    speed: 85,
+                    dmg: 20 * (1 + (tier - 1) * 0.12),
+                    xp: 38,
+                    tier: tier,
+                    archetype: 'mini_boss',
+                    isBoss: true,
+                    isStageBoss: false,
+                    bodyColor: '#991b1b',
+                    bandColor: '#fde047',
+                    hitFlash: 0,
+                    slowTimer: 0,
+                    walkAnim: Math.random() * 6
+                });
+                return;
+            }
+
+            if (archetype === 'ranged') {
+                enemies.push({
+                    x: player.x + Math.cos(ang) * dist,
+                    y: player.y + Math.sin(ang) * dist,
+                    radius: 15,
+                    hp: 24 * scale,
+                    maxHp: 24 * scale,
+                    speed: 78,
+                    dmg: 10 * (1 + (tier - 1) * 0.12),
+                    xp: 4 + Math.floor(tier * 0.5),
+                    tier: tier,
+                    archetype: 'ranged',
+                    isBoss: false,
+                    shootTimer: 1.5 + Math.random() * 1.2,
+                    bodyColor: '#4c1d95',
+                    bandColor: '#c084fc',
+                    hitFlash: 0,
+                    slowTimer: 0,
+                    walkAnim: Math.random() * 6
+                });
+                return;
+            }
+
+            if (archetype === 'dasher') {
+                enemies.push({
+                    x: player.x + Math.cos(ang) * dist,
+                    y: player.y + Math.sin(ang) * dist,
+                    radius: 13,
+                    hp: 15 * scale,
+                    maxHp: 15 * scale,
+                    speed: Math.min(245, 165 + tier * 2.2),
+                    dmg: 9 * (1 + (tier - 1) * 0.12),
+                    xp: 3 + Math.floor(tier * 0.4),
+                    tier: tier,
+                    archetype: 'dasher',
+                    isBoss: false,
+                    bodyColor: '#0f172a',
+                    bandColor: '#f43f5e',
+                    hitFlash: 0,
+                    slowTimer: 0,
+                    walkAnim: Math.random() * 6
+                });
+                return;
+            }
+
             enemies.push({
                 x: player.x + Math.cos(ang) * dist,
                 y: player.y + Math.sin(ang) * dist,
-                radius: isBoss ? 30 : 15 + Math.min(6, tier * 0.2),
-                hp: (isBoss ? 480 : 28) * scale,
-                maxHp: (isBoss ? 480 : 28) * scale,
-                speed: isBoss ? 82 : Math.min(175, 92 + tier * 1.6),
-                dmg: (isBoss ? 22 : 10) * (1 + (tier - 1) * 0.12),
-                xp: isBoss ? 35 : 2 + Math.floor(tier * 0.5),
+                radius: 15 + Math.min(6, tier * 0.2),
+                hp: 28 * scale,
+                maxHp: 28 * scale,
+                speed: Math.min(175, 92 + tier * 1.6),
+                dmg: 10 * (1 + (tier - 1) * 0.12),
+                xp: 2 + Math.floor(tier * 0.5),
                 tier: tier,
-                isBoss: isBoss,
-                bodyColor: isBoss ? '#991b1b' : palette.body,
-                bandColor: isBoss ? '#fde047' : palette.band,
+                archetype: 'normal',
+                isBoss: false,
+                bodyColor: palette.body,
+                bandColor: palette.band,
                 hitFlash: 0,
                 slowTimer: 0,
                 walkAnim: Math.random() * 6
@@ -1315,12 +1130,18 @@
 
             // Gold Coin Drop
             if (Math.random() < (e.isBoss ? 1.0 : 0.32)) {
-                const coinVal = Math.max(1, Math.round((e.isBoss ? 18 : 1 + Math.floor(e.tier / 5)) * player.goldMult));
+                const baseGold = e.isStageBoss ? 85 : e.isBoss ? 18 : 1 + Math.floor(e.tier / 5);
+                const coinVal = Math.max(1, Math.round(baseGold * player.goldMult));
                 if (coins.length > 75) {
                     coins[0].val += coinVal;
                 } else {
                     coins.push({ x: e.x + 6, y: e.y - 6, val: coinVal });
                 }
+            }
+
+            if (e.isStageBoss) {
+                sfx.playLevelUp();
+                addFloatingText(player.x, player.y - 50, `🏆 ปราบบอสสำเร็จ! +โบนัสทองมหาศาล!`, '#fde047', true);
             }
 
             // Heart Drop
@@ -1337,42 +1158,67 @@
             elapsedTime += dt;
             if (player.invuln > 0) player.invuln -= dt;
 
-            // Passive HP Regen
+            // 1. Player Movement & Passive Regen
             const regenLv = player.skills.regen || 0;
             if (regenLv > 0 && player.hp < player.maxHp) {
                 player.hp = Math.min(player.maxHp, player.hp + regenLv * 1.5 * dt);
             }
 
-            // 1. Player Movement
             let mx = 0, my = 0;
-            if (keys['w'] || keys['arrowup']) my -= 1;
-            if (keys['s'] || keys['arrowdown']) my += 1;
-            if (keys['a'] || keys['arrowleft']) mx -= 1;
-            if (keys['d'] || keys['arrowright']) mx += 1;
+            if (keys['KeyW'] || keys['w'] || keys['ArrowUp'] || keys['arrowup']) my -= 1;
+            if (keys['KeyS'] || keys['s'] || keys['ArrowDown'] || keys['arrowdown']) my += 1;
+            if (keys['KeyA'] || keys['a'] || keys['ArrowLeft'] || keys['arrowleft']) mx -= 1;
+            if (keys['KeyD'] || keys['d'] || keys['ArrowRight'] || keys['arrowright']) mx += 1;
             if (joystick.active) {
                 mx = joystick.dx;
                 my = joystick.dy;
             }
             const mLen = Math.hypot(mx, my);
             if (mLen > 0) {
-                mx /= Math.max(1, mLen);
-                my /= Math.max(1, mLen);
+                if (!joystick.active) { mx /= mLen; my /= mLen; }
                 player.x += mx * player.speed * dt;
                 player.y += my * player.speed * dt;
                 player.facingX = mx;
                 player.facingY = my;
-                player.walkAnim += dt * 10;
+                player.walkAnim += dt * 11;
             }
 
-            // 2. Enemy Spawning
+            // 2. Enemy Spawning & Timed Events (Swarm & Stage Bosses)
+            const curMinute = Math.floor(elapsedTime / 60);
+            if (curMinute > lastSwarmMinute) {
+                lastSwarmMinute = curMinute;
+                // Spawn Shadow Dasher Swarm every 1 minute
+                const swarmCount = Math.min(18, 7 + curMinute * 2);
+                for (let s = 0; s < swarmCount; s++) {
+                    if (enemies.length < 110) spawnEnemy('dasher');
+                }
+                addFloatingText(player.x, player.y - 45, '🐺 ฝูงหมาป่าเงาบุกโจมตี!', '#fb7185', true);
+            }
+
+            // Spawn Major Stage Boss at 05:00 (300s) and 10:00 (600s)
+            if ((Math.floor(elapsedTime) === 300 && !spawnedBossMarks[300]) ||
+                (Math.floor(elapsedTime) === 600 && !spawnedBossMarks[600])) {
+                spawnedBossMarks[Math.floor(elapsedTime)] = true;
+                spawnEnemy('stage_boss');
+            }
+
             timers.spawn -= dt;
             if (timers.spawn <= 0) {
                 const count = 1 + Math.floor(elapsedTime / 28);
                 for (let i = 0; i < count; i++) {
-                    if (enemies.length < 95) spawnEnemy(false);
+                    if (enemies.length < 100) {
+                        const r = Math.random();
+                        if (elapsedTime > 45 && r < 0.22) {
+                            spawnEnemy('ranged');
+                        } else if (elapsedTime > 25 && r < 0.36) {
+                            spawnEnemy('dasher');
+                        } else {
+                            spawnEnemy('normal');
+                        }
+                    }
                 }
-                if (Math.floor(elapsedTime) > 0 && Math.floor(elapsedTime) % 45 === 0 && !enemies.some(en => en.isBoss)) {
-                    spawnEnemy(true);
+                if (Math.floor(elapsedTime) > 0 && Math.floor(elapsedTime) % 60 === 30 && !enemies.some(en => en.isBoss)) {
+                    spawnEnemy('mini_boss');
                 }
                 timers.spawn = Math.max(0.32, 1.15 - elapsedTime * 0.0025);
             }
@@ -1652,16 +1498,16 @@
                 if (t.life <= 0) turrets.splice(i, 1);
             }
 
+            // Update Projectiles
             for (let i = projectiles.length - 1; i >= 0; i--) {
                 const p = projectiles[i];
                 p.life -= dt;
                 if (p.type === 'boomerang') {
                     p.age += dt;
-                    p.spin += dt * 16;
-                    if (p.age > 0.65) {
+                    if (p.age > 0.55) {
                         const ang = Math.atan2(player.y - p.y, player.x - p.x);
-                        p.vx = Math.cos(ang) * 460;
-                        p.vy = Math.sin(ang) * 460;
+                        p.vx += Math.cos(ang) * 1450 * dt;
+                        p.vy += Math.sin(ang) * 1450 * dt;
                     }
                 }
                 p.x += p.vx * dt;
@@ -1673,19 +1519,17 @@
                         if (!p.hitList) p.hitList = new Set();
                         if (!p.hitList.has(e)) {
                             p.hitList.add(e);
-                            if (p.type === 'ice') e.slowTimer = 2.0;
                             damageEnemy(e, p.dmg);
+                            if (p.type === 'ice') e.slowTimer = 2.2;
                             p.pierce--;
-                            if (p.pierce <= 0) {
-                                p.life = 0;
-                                break;
-                            }
+                            if (p.pierce <= 0) break;
                         }
                     }
                 }
-                if (p.life <= 0) projectiles.splice(i, 1);
+                if (p.life <= 0 || p.pierce <= 0) projectiles.splice(i, 1);
             }
 
+            // Update Hazard Zones
             for (let i = hazardZones.length - 1; i >= 0; i--) {
                 const hz = hazardZones[i];
                 hz.life -= dt;
@@ -1702,33 +1546,38 @@
                 if (hz.life <= 0) hazardZones.splice(i, 1);
             }
 
-            // Orbiting Orbs Collision
+            // Update Orbiting Orbs Damage
             const orbLv = player.skills.orbit_orb || 0;
             if (orbLv > 0) {
                 const evo = player.evolutions.evo_orb;
-                const orbCount = (evo ? 5 : orbLv + 1) + extra;
-                const orbitR = (evo ? 92 : 68) * area;
+                const mythic = player.fusions.fuse_eclipse;
+                const orbCount = (mythic ? 7 : evo ? 5 : orbLv + 1) + extra;
+                const orbitR = (mythic ? 115 : evo ? 92 : 68) * area;
                 const orbSpeed = evo ? 5.2 : 3.2;
+                const orbDmg = (18 + orbLv * 8) * (mythic ? 2.0 : evo ? 1.5 : 1) * player.dmgMult;
+
                 for (let o = 0; o < orbCount; o++) {
                     const ang = elapsedTime * orbSpeed + (o * Math.PI * 2) / orbCount;
                     const ox = player.x + Math.cos(ang) * orbitR;
                     const oy = player.y + Math.sin(ang) * orbitR;
+                    const orbR = (mythic ? 16 : evo ? 13 : 10) * area;
                     for (let j = enemies.length - 1; j >= 0; j--) {
                         const e = enemies[j];
-                        if (Math.hypot(ox - e.x, oy - e.y) < (evo ? 14 : 10) * area + e.radius) {
-                            if (!e.orbCd || e.orbCd <= 0) {
-                                damageEnemy(e, (14 + orbLv * 6) * (evo ? 1.7 : 1) * player.dmgMult);
-                                e.orbCd = 0.28;
-                            }
+                        if ((!e.orbCd || e.orbCd <= 0) && Math.hypot(ox - e.x, oy - e.y) < orbR + e.radius) {
+                            e.orbCd = 0.25;
+                            damageEnemy(e, orbDmg);
                         }
                     }
                 }
             }
 
-            // 5. Update Enemies
+            // 5. Update Enemies & Enemy Projectiles
             const thornLv = player.skills.thorn || 0;
+            let activeStageBoss = null;
+
             for (let i = enemies.length - 1; i >= 0; i--) {
                 const e = enemies[i];
+                if (e.isStageBoss) activeStageBoss = e;
                 if (e.hitFlash > 0) e.hitFlash -= dt;
                 if (e.orbCd > 0) e.orbCd -= dt;
                 if (e.slowTimer > 0) e.slowTimer -= dt;
@@ -1745,11 +1594,56 @@
                     continue;
                 }
 
-                if (dist > 0) {
+                // Ranged Skeleton Mage Behavior: stop at 320px and shoot purple orbs
+                if (e.archetype === 'ranged') {
+                    if (dist > 320 && dist > 0) {
+                        const spd = e.slowTimer > 0 ? e.speed * 0.55 : e.speed;
+                        e.x += (dx / dist) * spd * dt;
+                        e.y += (dy / dist) * spd * dt;
+                        e.walkAnim += dt * 7;
+                    }
+                    e.shootTimer -= dt;
+                    if (e.shootTimer <= 0 && dist < 560 && dist > 0) {
+                        const ang = Math.atan2(dy, dx);
+                        enemyProjectiles.push({
+                            x: e.x,
+                            y: e.y,
+                            vx: Math.cos(ang) * 235,
+                            vy: Math.sin(ang) * 235,
+                            radius: 7,
+                            dmg: e.dmg,
+                            color: '#c084fc',
+                            life: 3.0
+                        });
+                        e.shootTimer = 2.6;
+                    }
+                } else if (dist > 0) {
                     const spd = e.slowTimer > 0 ? e.speed * 0.55 : e.speed;
                     e.x += (dx / dist) * spd * dt;
                     e.y += (dy / dist) * spd * dt;
-                    e.walkAnim += dt * 8;
+                    e.walkAnim += dt * (e.archetype === 'dasher' ? 14 : 8);
+                }
+
+                // Stage Boss Radial Barrage Attack
+                if (e.isStageBoss) {
+                    e.shootTimer -= dt;
+                    if (e.shootTimer <= 0) {
+                        const projectilesCount = 8;
+                        for (let k = 0; k < projectilesCount; k++) {
+                            const ang = (k * Math.PI * 2) / projectilesCount + elapsedTime;
+                            enemyProjectiles.push({
+                                x: e.x,
+                                y: e.y,
+                                vx: Math.cos(ang) * 250,
+                                vy: Math.sin(ang) * 250,
+                                radius: 9,
+                                dmg: e.dmg * 0.85,
+                                color: '#fb923c',
+                                life: 3.2
+                            });
+                        }
+                        e.shootTimer = 3.0;
+                    }
                 }
 
                 if (dist < player.radius + e.radius) {
@@ -1758,6 +1652,32 @@
                         damageEnemy(e, e.dmg * thornLv * 0.45 * player.dmgMult, false);
                     }
                 }
+            }
+
+            // Update Stage Boss Top HUD
+            const bossHud = document.getElementById('boss-hud');
+            if (activeStageBoss) {
+                bossHud.classList.remove('hidden');
+                document.getElementById('boss-name').textContent = `${activeStageBoss.bossName} (Lv.${activeStageBoss.tier})`;
+                document.getElementById('boss-hp-text').textContent = `${Math.max(0, Math.ceil(activeStageBoss.hp))} / ${activeStageBoss.maxHp}`;
+                const bPct = Math.max(0, Math.min(100, (activeStageBoss.hp / activeStageBoss.maxHp) * 100));
+                document.getElementById('boss-hp-bar').style.width = `${bPct}%`;
+            } else {
+                bossHud.classList.add('hidden');
+            }
+
+            // Update Enemy Projectiles
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                const ep = enemyProjectiles[i];
+                ep.life -= dt;
+                ep.x += ep.vx * dt;
+                ep.y += ep.vy * dt;
+                if (Math.hypot(ep.x - player.x, ep.y - player.y) < ep.radius + player.radius - 2) {
+                    hurtPlayer(ep.dmg);
+                    enemyProjectiles.splice(i, 1);
+                    continue;
+                }
+                if (ep.life <= 0) enemyProjectiles.splice(i, 1);
             }
 
             // 6. Pickups (Gems, Coins, Hearts)
@@ -2116,21 +2036,22 @@
             const orbLv = player.skills.orbit_orb || 0;
             if (orbLv > 0) {
                 const evo = player.evolutions.evo_orb;
-                const orbCount = (evo ? 5 : orbLv + 1) + player.bonusProj;
-                const orbitR = (evo ? 92 : 68) * player.areaMult;
+                const mythic = player.fusions.fuse_eclipse;
+                const orbCount = (mythic ? 7 : evo ? 5 : orbLv + 1) + player.bonusProj;
+                const orbitR = (mythic ? 115 : evo ? 92 : 68) * player.areaMult;
                 const orbSpeed = evo ? 5.2 : 3.2;
                 for (let o = 0; o < orbCount; o++) {
                     const ang = elapsedTime * orbSpeed + (o * Math.PI * 2) / orbCount;
                     const ox = player.x + Math.cos(ang) * orbitR;
                     const oy = player.y + Math.sin(ang) * orbitR;
-                    ctx.fillStyle = evo ? '#f97316' : '#fb923c';
+                    ctx.fillStyle = mythic ? '#fb923c' : evo ? '#facc15' : '#f97316';
                     ctx.beginPath();
-                    ctx.arc(ox, oy, (evo ? 13 : 9) * player.areaMult, 0, Math.PI * 2);
+                    ctx.arc(ox, oy, (mythic ? 16 : evo ? 13 : 10) * player.areaMult, 0, Math.PI * 2);
                     ctx.fill();
                 }
             }
 
-            // 10. Projectiles
+            // 10. Projectiles & Enemy Projectiles
             ctx.globalAlpha = eyeComfortMode ? 0.78 : 1.0;
             for (const p of projectiles) {
                 ctx.fillStyle = p.color;
@@ -2139,6 +2060,16 @@
                 ctx.fill();
             }
             ctx.globalAlpha = 1.0;
+
+            for (const ep of enemyProjectiles) {
+                ctx.fillStyle = ep.color;
+                ctx.beginPath();
+                ctx.arc(ep.x, ep.y, ep.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
 
             // 11. Lightning Bolts
             for (const b of lightningBolts) {
@@ -2175,6 +2106,259 @@
                 ctx.fill();
             }
         }
+
+        // Helper Functions (XP, Level Up, Upgrades, HUD, Pause, Game Over)
+        function getNearestEnemy(x, y, maxDist) {
+            let best = null, bestD = maxDist;
+            for (const e of enemies) {
+                const d = Math.hypot(e.x - x, e.y - y);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+            return best;
+        }
+
+        function addFloatingText(x, y, text, color = '#ffffff', isCrit = false) {
+            if (floatingTexts.length > 45) floatingTexts.shift();
+            floatingTexts.push({ x, y, text, color, isCrit, life: isCrit ? 0.9 : 0.65 });
+        }
+
+        function hurtPlayer(rawDmg) {
+            if (player.invuln > 0) return;
+            const knightLv = player.skills.knight_valor || 0;
+            const dmgReduce = Math.min(0.5, knightLv * 0.1);
+            const finalDmg = Math.max(1, Math.round(rawDmg * (1 - dmgReduce)));
+
+            player.hp -= finalDmg;
+            player.invuln = 0.55;
+            sfx.playHurt();
+            addFloatingText(player.x, player.y - 24, `-${finalDmg}`, '#f43f5e', true);
+
+            if (knightLv > 0) {
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const e = enemies[i];
+                    const d = Math.hypot(e.x - player.x, e.y - player.y);
+                    if (d < 130 && d > 0) {
+                        e.x += ((e.x - player.x) / d) * 65;
+                        e.y += ((e.y - player.y) / d) * 65;
+                        damageEnemy(e, 18 * knightLv * player.dmgMult, false);
+                    }
+                }
+            }
+
+            if (player.hp <= 0) {
+                player.hp = 0;
+                gameOver();
+            }
+        }
+
+        function gainXP(amount) {
+            player.xp += amount;
+            if (player.xp >= player.nextXp) {
+                player.xp -= player.nextXp;
+                player.level++;
+                player.nextXp = Math.round(player.nextXp * 1.24 + 6);
+                sfx.playLevelUp();
+                openLevelUpModal();
+            }
+        }
+
+        function openLevelUpModal() {
+            gameState = 'LEVELUP';
+            const container = document.getElementById('upgrade-cards');
+            container.innerHTML = '';
+
+            let choices = [];
+
+            // 1. Check Mythic Fusions
+            for (const f of FUSIONS) {
+                if (!player.fusions[f.id] && player.evolutions[f.req1] && player.evolutions[f.req2]) {
+                    choices.push({ ...f, cardType: 'mythic' });
+                }
+            }
+
+            // 2. Check Weapon Evolutions
+            for (const ev of EVOLUTIONS) {
+                if (!player.evolutions[ev.id] && (player.skills[ev.weapon] || 0) >= 4 && (player.skills[ev.passive] || 0) >= 1) {
+                    choices.push({ ...ev, cardType: 'evo' });
+                }
+            }
+
+            // 3. Normal Upgrades
+            const available = UPGRADE_POOL.filter(u => (player.skills[u.id] || 0) < u.maxLv);
+            available.sort(() => Math.random() - 0.5);
+            for (const u of available) {
+                if (choices.length >= 3) break;
+                choices.push({ ...u, cardType: 'normal', curLv: player.skills[u.id] || 0 });
+            }
+
+            // 4. Limit Break Infinite Upgrades when all skills maxed
+            if (choices.length === 0) {
+                choices = [
+                    { id: 'lb_atk', name: 'ปลดขีดจำกัด: พลังทำลายล้าง', icon: '⚔️', desc: 'เพิ่มพลังโจมตีทุกอาวุธ +12% ถาวรในรอบนี้', cardType: 'limit' },
+                    { id: 'lb_cdr', name: 'ปลดขีดจำกัด: เร่งร่ายเวท', icon: '⚡', desc: 'ลดคูลดาวน์อาวุธทุกชนิด +8% ยิงรัวขึ้น!', cardType: 'limit' },
+                    { id: 'lb_gold', name: 'ถุงทองราชันย์ & ฟื้นฟู', icon: '🪙', desc: 'รับทันที +35 เหรียญทอง และฟื้นฟูเลือด +50 HP', cardType: 'limit' }
+                ];
+            }
+
+            choices.slice(0, 3).forEach(c => {
+                const card = document.createElement('div');
+                const cls = c.cardType === 'mythic' ? 'mythic-card' :
+                            c.cardType === 'evo' ? 'evo-card' :
+                            c.cardType === 'limit' ? 'limit-card' : 'upgrade-card';
+                const badge = c.cardType === 'mythic' ? '<span class="px-2 py-0.5 rounded bg-rose-500 text-white text-[10px] font-extrabold">👑 MYTHIC FUSION</span>' :
+                              c.cardType === 'evo' ? '<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">⭐ EVOLUTION</span>' :
+                              c.cardType === 'limit' ? '<span class="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 text-[10px] font-extrabold">∞ LIMIT BREAK</span>' :
+                              `<span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">Lv.${c.curLv + 1}/${c.maxLv}</span>`;
+
+                card.className = `${cls} rounded-2xl p-4 cursor-pointer flex flex-col justify-between gap-3`;
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-3xl">${c.icon}</span>
+                            ${badge}
+                        </div>
+                        <div class="font-extrabold text-base text-white">${c.name}</div>
+                        <p class="text-xs text-slate-300 mt-1 leading-relaxed">${c.desc}</p>
+                    </div>
+                    <div class="text-center py-1.5 rounded-xl bg-white/10 text-xs font-bold text-white">
+                        เลือกอัปเกรดนี้ ✨
+                    </div>
+                `;
+                card.onclick = () => selectUpgrade(c);
+                container.appendChild(card);
+            });
+
+            document.getElementById('levelup-modal').classList.remove('hidden');
+        }
+
+        function selectUpgrade(c) {
+            if (c.cardType === 'mythic') {
+                player.fusions[c.id] = true;
+            } else if (c.cardType === 'evo') {
+                player.evolutions[c.id] = true;
+            } else if (c.cardType === 'limit') {
+                if (c.id === 'lb_atk') player.dmgMult += 0.12;
+                if (c.id === 'lb_cdr') player.cdrMult *= 0.92;
+                if (c.id === 'lb_gold') {
+                    runCoins += 35;
+                    player.hp = Math.min(player.maxHp, player.hp + 50);
+                }
+            } else {
+                player.skills[c.id] = (player.skills[c.id] || 0) + 1;
+                if (c.id === 'speed') player.speed *= 1.12;
+                if (c.id === 'magnet') player.magnet *= 1.30;
+                if (c.id === 'regen') { player.maxHp += 25; player.hp += 25; }
+                if (c.id === 'mage_mastery') { player.cdrMult *= 0.90; player.magnet *= 1.15; }
+                if (c.id === 'area_tome') player.areaMult += 0.15;
+                if (c.id === 'duplicator') player.bonusProj += 1;
+                if (c.id === 'greed') player.goldMult *= 1.25;
+            }
+
+            document.getElementById('levelup-modal').classList.add('hidden');
+            gameState = 'PLAYING';
+            renderSkillChips();
+            updateHUD();
+        }
+
+        function renderSkillChips() {
+            const bar = document.getElementById('skill-chips');
+            bar.innerHTML = '';
+
+            for (const f of FUSIONS) {
+                if (player.fusions[f.id]) {
+                    bar.innerHTML += `<div class="skill-chip mythic"><span>${f.icon}</span><span class="font-bold">${f.name}</span></div>`;
+                }
+            }
+            for (const ev of EVOLUTIONS) {
+                if (player.evolutions[ev.id]) {
+                    bar.innerHTML += `<div class="skill-chip evolved"><span>${ev.icon}</span><span class="font-bold">MAX★</span></div>`;
+                }
+            }
+            for (const u of UPGRADE_POOL) {
+                const lv = player.skills[u.id] || 0;
+                if (lv > 0) {
+                    bar.innerHTML += `<div class="skill-chip"><span>${u.icon}</span><span class="text-cyan-300 font-bold">Lv.${lv}</span></div>`;
+                }
+            }
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60).toString().padStart(2, '0');
+            const s = Math.floor(sec % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function updateHUD() {
+            if (!player) return;
+            const xpPct = Math.min(100, (player.xp / player.nextXp) * 100);
+            document.getElementById('xp-bar').style.width = `${xpPct}%`;
+            document.getElementById('xp-text').textContent = `LV. ${player.level} (${Math.floor(player.xp)} / ${player.nextXp} XP)`;
+
+            const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+            document.getElementById('hp-bar').style.width = `${hpPct}%`;
+            document.getElementById('hp-text').textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+
+            document.getElementById('kill-text').textContent = killCount;
+            document.getElementById('run-coin-text').textContent = runCoins;
+            document.getElementById('timer-text').textContent = formatTime(elapsedTime);
+        }
+
+        function togglePause() {
+            if (gameState === 'PLAYING') {
+                gameState = 'PAUSED';
+                document.getElementById('pause-modal').classList.remove('hidden');
+            } else if (gameState === 'PAUSED') {
+                gameState = 'PLAYING';
+                document.getElementById('pause-modal').classList.add('hidden');
+            }
+        }
+
+        function quitToMenu() {
+            saveData.coins += runCoins;
+            writeSave();
+            gameState = 'MENU';
+            document.getElementById('pause-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('menu-modal').classList.remove('hidden');
+            renderMenuUI();
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            const timeBonus = Math.floor(elapsedTime / 10);
+            const totalEarned = runCoins + timeBonus;
+            saveData.coins += totalEarned;
+            writeSave();
+
+            document.getElementById('go-time').textContent = formatTime(elapsedTime);
+            document.getElementById('go-level').textContent = `Lv. ${player.level}`;
+            document.getElementById('go-kills').textContent = killCount;
+            document.getElementById('go-coins').textContent = `+${totalEarned} 🪙`;
+
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+
+        // Button Bindings
+        document.getElementById('btn-start').onclick = startGame;
+        document.getElementById('btn-pause').onclick = togglePause;
+        document.getElementById('btn-resume').onclick = togglePause;
+        document.getElementById('btn-quit').onclick = quitToMenu;
+        document.getElementById('btn-restart').onclick = () => {
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('menu-modal').classList.remove('hidden');
+            gameState = 'MENU';
+            renderMenuUI();
+        };
+        document.getElementById('btn-eye').onclick = () => {
+            eyeComfortMode = !eyeComfortMode;
+            document.getElementById('btn-eye').textContent = eyeComfortMode ? '👁️' : '✨';
+        };
+        document.getElementById('btn-mute').onclick = () => {
+            sfx.muted = !sfx.muted;
+            document.getElementById('btn-mute').textContent = sfx.muted ? '🔇' : '🔊';
+        };
 
         function gameLoop(now) {
             const dt = Math.min(0.05, (now - lastTime) / 1000);
