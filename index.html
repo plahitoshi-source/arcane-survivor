@@ -26,6 +26,8 @@
             display: block;
             width: 100%;
             height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
         }
         .glass-panel {
             background: rgba(15, 23, 42, 0.92);
@@ -333,505 +335,329 @@
 
     <script>
         // ==========================================
-        // 1. AUDIO SYNTHESIZER (WEB AUDIO API)
+        // 1. CANVAS & SOUND ENGINE
         // ==========================================
-        class SoundFX {
-            constructor() {
-                this.ctx = null;
-                this.muted = false;
-            }
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            ctx.imageSmoothingEnabled = false;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const sfx = {
+            ctx: null,
+            muted: false,
             init() {
                 if (!this.ctx) {
                     const AudioCtx = window.AudioContext || window.webkitAudioContext;
                     if (AudioCtx) this.ctx = new AudioCtx();
                 }
-                if (this.ctx && this.ctx.state === 'suspended') {
-                    this.ctx.resume().catch(() => {});
-                }
-            }
-            tone(freq, type, duration, vol = 0.08, slideTo = null) {
+            },
+            tone(freq, type, dur, vol = 0.08, slide = 0) {
                 if (this.muted) return;
                 this.init();
                 if (!this.ctx) return;
-                try {
-                    const now = this.ctx.currentTime;
-                    const osc = this.ctx.createOscillator();
-                    const gain = this.ctx.createGain();
-                    osc.type = type;
-                    osc.frequency.setValueAtTime(freq, now);
-                    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
-                    gain.gain.setValueAtTime(vol, now);
-                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-                    osc.connect(gain);
-                    gain.connect(this.ctx.destination);
-                    osc.start(now);
-                    osc.stop(now + duration);
-                } catch (e) {}
-            }
-            playShoot() { this.tone(520, 'triangle', 0.08, 0.05, 220); }
-            playHit() { this.tone(180, 'sawtooth', 0.06, 0.04, 90); }
-            playGem() { this.tone(880, 'sine', 0.07, 0.05, 1320); }
-            playCoin() { this.tone(1046, 'sine', 0.12, 0.07, 1568); }
-            playHurt() { this.tone(140, 'sawtooth', 0.22, 0.12, 55); }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), this.ctx.currentTime + dur);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + dur);
+            },
+            playShoot() { this.tone(420, 'square', 0.07, 0.04, -180); },
+            playHit() { this.tone(180, 'sawtooth', 0.08, 0.05, -80); },
+            playGem() { this.tone(880, 'sine', 0.09, 0.06, 260); },
             playLevelUp() {
-                this.tone(523.25, 'triangle', 0.12, 0.09);
-                setTimeout(() => this.tone(659.25, 'triangle', 0.12, 0.09), 90);
-                setTimeout(() => this.tone(783.99, 'triangle', 0.22, 0.10), 180);
+                this.tone(523, 'triangle', 0.14, 0.1);
+                setTimeout(() => this.tone(659, 'triangle', 0.14, 0.1), 90);
+                setTimeout(() => this.tone(784, 'triangle', 0.25, 0.12), 180);
             }
-        }
-        const sfx = new SoundFX();
+        };
 
         // ==========================================
-        // 2. GAME DATA: HEROES, MAPS, UPGRADES, ACHIEVEMENTS
+        // 2. GAME DATA (HEROES, MAPS, SKILLS, ACHIEVEMENTS)
         // ==========================================
         const HEROES = [
-            {
-                id: 'mage',
-                name: 'จอมเวทอาร์เคน',
-                role: 'นักร่ายเวทสมดุล',
-                icon: '🧙‍♂️',
-                desc: 'เริ่มต้นด้วยมิสไซล์เวทมนตร์ ยิงเร็วและแม่นยำ',
-                hp: 120,
-                speed: 195,
-                weapon: 'magic_missile',
-                weaponName: 'มิสไซล์เวทมนตร์',
-                cost: 0,
-                outfit: { robe: '#2563eb', trim: '#60a5fa', hat: '#1d4ed8', skin: '#fde68a', staff: '#fbbf24' }
-            },
-            {
-                id: 'pyro',
-                name: 'อัศวินเพลิงสุริยะ',
-                role: 'จ้าวแห่งวงแหวนไฟ',
-                icon: '🔥',
-                desc: 'เริ่มต้นด้วยลูกไฟหมุนรอบตัว เผาศัตรูที่เข้าใกล้',
-                hp: 145,
-                speed: 185,
-                weapon: 'fire_orb',
-                weaponName: 'วงแหวนเพลิง',
-                cost: 150,
-                outfit: { robe: '#dc2626', trim: '#fb923c', hat: '#991b1b', skin: '#fed7aa', staff: '#f97316' }
-            },
-            {
-                id: 'storm',
-                name: 'ผู้พิทักษ์สายฟ้า',
-                role: 'ราชันย์อัสนี',
-                icon: '⚡',
-                desc: 'เริ่มต้นด้วยสายฟ้าฟาดอัตโนมัติ สร้างดาเมจเป็นวงกว้าง',
-                hp: 115,
-                speed: 215,
-                weapon: 'lightning',
-                weaponName: 'สายฟ้าฟาด',
-                cost: 300,
-                outfit: { robe: '#0284c7', trim: '#38bdf8', hat: '#0369a1', skin: '#fef08a', staff: '#38bdf8' }
-            },
-            {
-                id: 'ninja',
-                name: 'นินจาเงาจันทรา',
-                role: 'นักฆ่าความเร็วแสง',
-                icon: '💠',
-                desc: 'เริ่มต้นด้วยกงจักรสังหารและเคลื่อนที่รวดเร็วมาก',
-                hp: 110,
-                speed: 235,
-                weapon: 'chakram',
-                weaponName: 'กงจักรสังหาร',
-                cost: 500,
-                outfit: { robe: '#4f46e5', trim: '#a855f7', hat: '#312e81', skin: '#e2e8f0', staff: '#c084fc' }
-            },
-            {
-                id: 'paladin',
-                name: 'นักบวชแสงศักดิ์สิทธิ์',
-                role: 'ผู้พิทักษ์เทวาลัย',
-                icon: '☀️',
-                desc: 'HP สูงมาก มาพร้อมเขตแดนศักดิ์สิทธิ์เผาศัตรูรอบตัว',
-                hp: 180,
-                speed: 175,
-                weapon: 'holy_aura',
-                weaponName: 'เขตแดนศักดิ์สิทธิ์',
-                cost: 700,
-                outfit: { robe: '#eab308', trim: '#fef08a', hat: '#ca8a04', skin: '#fef3c7', staff: '#fde047' }
-            },
-            {
-                id: 'frost_queen',
-                name: 'ราชินีเหมันต์',
-                role: 'จ้าวแห่งพายุน้ำแข็ง',
-                icon: '❄️',
-                desc: 'ปล่อยคลื่นเยือกแข็งแช่แข็งและลดความเร็วศัตรูรอบตัว',
-                hp: 130,
-                speed: 205,
-                weapon: 'frost_nova',
-                weaponName: 'คลื่นเยือกแข็ง',
-                cost: 900,
-                outfit: { robe: '#06b6d4', trim: '#cffafe', hat: '#0e7490', skin: '#f0f9ff', staff: '#67e8f9' }
-            },
-            {
-                id: 'alchemist',
-                name: 'นักเล่นแร่แปรธาตุพิษ',
-                role: 'ปราชญ์แห่งบ่อกรด',
-                icon: '🧪',
-                desc: 'ปาขวดยาพิษมรณะสร้างบ่อกรดละลายฝูงมอนสเตอร์',
-                hp: 135,
-                speed: 200,
-                weapon: 'poison_flask',
-                weaponName: 'ขวดยาพิษมรณะ',
-                cost: 1100,
-                outfit: { robe: '#16a34a', trim: '#86efac', hat: '#15803d', skin: '#dcfce7', staff: '#4ade80' }
-            },
-            {
-                id: 'vampire',
-                name: 'แวมไพร์ลอร์ด',
-                role: 'ราชันย์รัตติกาล',
-                icon: '🩸',
-                desc: 'เหวี่ยงเคียวโลหิตสังหารหมู่และเคลื่อนไหวคล่องแคล่ว',
-                hp: 150,
-                speed: 225,
-                weapon: 'blood_scythe',
-                weaponName: 'เคียวโลหิต',
-                cost: 1400,
-                outfit: { robe: '#881337', trim: '#fb7185', hat: '#4c0519', skin: '#ffe4e6', staff: '#f43f5e' }
-            },
-            {
-                id: 'beastmaster',
-                name: 'จ้าวอสูรวิญญาณป่า',
-                role: 'ผู้คุมฝูงหมาป่า',
-                icon: '🐺',
-                desc: 'อัญเชิญวิญญาณหมาป่าพุ่งขย้ำศัตรูอย่างต่อเนื่อง',
-                hp: 160,
-                speed: 230,
-                weapon: 'spirit_wolf',
-                weaponName: 'วิญญาณหมาป่า',
-                cost: 1800,
-                outfit: { robe: '#0f766e', trim: '#5eead4', hat: '#115e59', skin: '#ccfbf1', staff: '#2dd4bf' }
-            },
-            {
-                id: 'star_emperor',
-                name: 'จักรพรรดิดาราจักร',
-                role: 'จอมเวทระดับตำนาน',
-                icon: '☄️',
-                desc: 'ฮีโร่สุดแกร่ง เรียกอุกกาบาตถล่มล้างบางศัตรูทั้งฉาก!',
-                hp: 200,
-                speed: 220,
-                weapon: 'meteor',
-                weaponName: 'อุกกาบาตถล่ม',
-                cost: 2500,
-                outfit: { robe: '#7e22ce', trim: '#facc15', hat: '#581c87', skin: '#fef08a', staff: '#fde047' }
-            }
+            { id: 'mage', name: 'จอมเวทอาร์เคน', role: 'จอมเวทสมดุล', desc: 'เริ่มต้นด้วยลูกศรเวทมนตร์ ยิงแม่นยำและรวดเร็ว', weapon: 'magic_missile', weaponName: 'ลูกศรเวทมนตร์', cost: 0, hp: 120, speed: 215, outfit: { robe: '#2563eb', hat: '#1d4ed8', trim: '#fbbf24', skin: '#fde68a', staff: '#38bdf8' } },
+            { id: 'pyro', name: 'อัศวินเพลิงสุริยะ', role: 'เจ้าแห่งวงแหวนไฟ', desc: 'เริ่มต้นด้วยลูกแก้วเพลิงโคจรรอบตัว เผาศัตรูรอบทิศ', weapon: 'fire_orb', weaponName: 'ลูกแก้วเพลิง', cost: 150, hp: 145, speed: 205, outfit: { robe: '#dc2626', hat: '#991b1b', trim: '#fde047', skin: '#fed7aa', staff: '#fb923c' } },
+            { id: 'storm', name: 'ผู้พิทักษ์สายฟ้า', role: 'จ้าวแห่งอัสนี', desc: 'เริ่มต้นด้วยสายฟ้าฟาดอัตโนมัติ สร้างความเสียหายเป็นวงกว้าง', weapon: 'lightning', weaponName: 'สายฟ้าฟาด', cost: 300, hp: 125, speed: 225, outfit: { robe: '#0284c7', hat: '#0369a1', trim: '#e0f2fe', skin: '#fde68a', staff: '#38bdf8' } },
+            { id: 'ninja', name: 'นินจาเงาจันทรา', role: 'นักฆ่าความเร็วแสง', desc: 'เริ่มต้นด้วยกงจักรสังหารทะลุทะลวง เคลื่อนที่ไวสุดขีด', weapon: 'chakram', weaponName: 'กงจักรสังหาร', cost: 500, hp: 110, speed: 250, outfit: { robe: '#312e81', hat: '#1e1b4b', trim: '#a855f7', skin: '#fde68a', staff: '#c084fc' } },
+            { id: 'paladin', name: 'นักบวชศักดิ์สิทธิ์', role: 'ผู้พิทักษ์วิหารแสง', desc: 'พลังชีวิตสูง พร้อมออร่าวิหารศักดิ์สิทธิ์เผาผลาญรอบตัว', weapon: 'holy_aura', weaponName: 'วิหารศักดิ์สิทธิ์', cost: 750, hp: 180, speed: 195, outfit: { robe: '#d97706', hat: '#b45309', trim: '#fef08a', skin: '#fde68a', staff: '#fde047' } },
+            { id: 'frost_queen', name: 'ราชินีเหมันต์', role: 'จ้าวแห่งพายุหิมะ', desc: 'ปล่อยคลื่นน้ำแข็งแช่แข็งและลดความเร็วศัตรูรอบตัว', weapon: 'frost_nova', weaponName: 'คลื่นเหมันต์', cost: 1000, hp: 135, speed: 215, outfit: { robe: '#0891b2', hat: '#155e75', trim: '#cffafe', skin: '#f8fafc', staff: '#67e8f9' } },
+            { id: 'alchemist', name: 'นักแปรธาตุพิษ', role: 'จ้าวแห่งบ่อกรด', desc: 'ปาขวดพิษมรณะสร้างบ่อกรดกัดกร่อนฝูงมอนสเตอร์', weapon: 'poison_flask', weaponName: 'ขวดพิษมรณะ', cost: 1300, hp: 130, speed: 220, outfit: { robe: '#15803d', hat: '#166534', trim: '#bef264', skin: '#fde68a', staff: '#4ade80' } },
+            { id: 'vampire', name: 'แวมไพร์ลอร์ด', role: 'ราชันย์โลหิต', desc: 'เหวี่ยงเคียวโลหิตสังหารศัตรูรอบทิศทางอย่างรวดเร็ว', weapon: 'blood_scythe', weaponName: 'เคียวโลหิต', cost: 1700, hp: 150, speed: 235, outfit: { robe: '#881337', hat: '#4c0519', trim: '#fda4af', skin: '#f1f5f9', staff: '#f43f5e' } },
+            { id: 'beastmaster', name: 'จ้าวอสูรวิญญาณป่า', role: 'ผู้อัญเชิญหมาป่า', desc: 'อัญเชิญหมาป่าวิญญาณพุ่งขย้ำศัตรูอย่างดุเดือด', weapon: 'spirit_wolf', weaponName: 'หมาป่าวิญญาณ', cost: 2200, hp: 155, speed: 230, outfit: { robe: '#0f766e', hat: '#115e59', trim: '#5eead4', skin: '#fde68a', staff: '#2dd4bf' } },
+            { id: 'star_emperor', name: 'จักรพรรดิดาราจักร', role: 'จอมเวทในตำนาน', desc: 'ฮีโร่ระดับสูงสุด! เรียกฝนดาวตกถล่มล้างบางทั้งหน้าจอ', weapon: 'meteor', weaponName: 'ฝนดาวตก', cost: 3000, hp: 190, speed: 235, outfit: { robe: '#4c1d95', hat: '#2e1065', trim: '#fde047', skin: '#fde68a', staff: '#facc15' } }
         ];
 
         const MAPS = [
-            {
-                id: 'forest',
-                name: 'ทุ่งหญ้าอาร์เคน',
-                icon: '🌲',
-                desc: 'สมรภูมิเริ่มต้น สว่างสดใส มอนสเตอร์ระดับมาตรฐาน',
-                cost: 0,
-                enemyScale: 1.0,
-                bossName: '👑 ราชันย์แห่งป่าเอลเดอร์',
-                bgA: '#163a28',
-                bgB: '#1b4530',
-                grid: 'rgba(110, 231, 183, 0.14)',
-                propType: 'forest'
-            },
-            {
-                id: 'volcano',
-                name: 'หุบเขาเพลิงตะวัน',
-                icon: '🌋',
-                desc: 'มอนสเตอร์แกร่งขึ้น +35% แต่ดรอปเหรียญทอง +35%',
-                cost: 250,
-                enemyScale: 1.35,
-                bossName: '👑 จ้าวอสูรลาวาอิกนิส',
-                bgA: '#451a14',
-                bgB: '#542119',
-                grid: 'rgba(251, 146, 60, 0.16)',
-                propType: 'volcano'
-            },
-            {
-                id: 'ice',
-                name: 'วิหารน้ำแข็งคริสตัล',
-                icon: '❄️',
-                desc: 'ระดับท้าทายสูงสุด! ศัตรูแกร่ง +75% เหรียญทอง +75%',
-                cost: 600,
-                enemyScale: 1.75,
-                bossName: '👑 มังกรเหมันต์ฟรอสต์',
-                bgA: '#13334c',
-                bgB: '#183f5e',
-                grid: 'rgba(125, 211, 252, 0.18)',
-                propType: 'ice'
-            },
-            {
-                id: 'desert',
-                name: 'ทะเลทรายต้องคำสาป',
-                icon: '🏜️',
-                desc: 'พีระมิดโบราณ ศัตรูแกร่ง +120% เหรียญทอง +120%',
-                cost: 1000,
-                enemyScale: 2.2,
-                bossName: '👑 ฟาโรห์อมตะอานูบิส',
-                bgA: '#4a3518',
-                bgB: '#59401d',
-                grid: 'rgba(253, 224, 71, 0.16)',
-                propType: 'desert'
-            },
-            {
-                id: 'swamp',
-                name: 'บึงพิษอาร์เคน',
-                icon: '🔮',
-                desc: 'บ่อพิษเรืองแสง ศัตรูแกร่ง +175% เหรียญทอง +175%',
-                cost: 1500,
-                enemyScale: 2.75,
-                bossName: '👑 ไฮดราพิษพันปี',
-                bgA: '#261742',
-                bgB: '#301d52',
-                grid: 'rgba(192, 132, 252, 0.18)',
-                propType: 'swamp'
-            },
-            {
-                id: 'eclipse',
-                name: 'วิหารสุริยคราส',
-                icon: '🌌',
-                desc: 'แท่นบูชาดวงดาว ศัตรูแกร่ง +240% เหรียญทอง +240%',
-                cost: 2200,
-                enemyScale: 3.4,
-                bossName: '👑 เทพสุริยคราสโซลาริส',
-                bgA: '#3b122b',
-                bgB: '#4a1736',
-                grid: 'rgba(251, 113, 133, 0.18)',
-                propType: 'eclipse'
-            },
-            {
-                id: 'celestial',
-                name: 'อาณาจักรเทพเจ้าอาร์เคน',
-                icon: '👑',
-                desc: 'ด่านสุดท้ายระดับตำนาน! ศัตรู +320% เหรียญทอง +320%',
-                cost: 3000,
-                enemyScale: 4.2,
-                bossName: '👑 จักรพรรดิเทพเจ้าอาร์เคน',
-                bgA: '#13383c',
-                bgB: '#18454a',
-                grid: 'rgba(45, 212, 191, 0.20)',
-                propType: 'celestial'
-            }
+            { id: 'forest', name: 'ทุ่งหญ้าอาร์เคน 🌲', desc: 'สมรภูมิเริ่มต้น บรรยากาศสดใส ความยากมาตรฐาน', cost: 0, diffMult: 1.0, coinMult: 1.0, bgA: '#132a24', bgB: '#18342c', grid: '#22493e', propType: 'forest', bossName: '👑 ราชันย์พฤกษาโบราณ' },
+            { id: 'volcano', name: 'หุบเขาเพลิงสุริยะ 🌋', desc: 'มอนสเตอร์แกร่งขึ้น +35% แต่ดรอปเหรียญทอง +35%', cost: 350, diffMult: 1.35, coinMult: 1.35, bgA: '#2a1313', bgB: '#361818', grid: '#4d2222', propType: 'volcano', bossName: '👑 จ้าวอสูรลาวาอิกนิส' },
+            { id: 'ice', name: 'วิหารน้ำแข็งผลึกแก้ว ❄️', desc: 'ความท้าทายระดับสูง! ศัตรู +75% เหรียญทอง +75%', cost: 750, diffMult: 1.75, coinMult: 1.75, bgA: '#0f2336', bgB: '#142d44', grid: '#1e4263', propType: 'ice', bossName: '👑 มังกรเหมันต์ฟรอสต์เวิร์ม' },
+            { id: 'desert', name: 'ทะเลทรายต้องคำสาป 🏜️', desc: 'พีระมิดโบราณ! ศัตรู +120% เหรียญทอง +120%', cost: 1200, diffMult: 2.2, coinMult: 2.2, bgA: '#332412', bgB: '#3f2d17', grid: '#594022', propType: 'desert', bossName: '👑 ฟาโรห์อมตะอนูบิส' },
+            { id: 'swamp', name: 'บึงพิษอาร์เคน 🧪', desc: 'บ่อกรดเรืองแสง! ศัตรู +175% เหรียญทอง +175%', cost: 1800, diffMult: 2.75, coinMult: 2.75, bgA: '#152817', bgB: '#1b331d', grid: '#284a2b', propType: 'swamp', bossName: '👑 ไฮดราพิษพันปี' },
+            { id: 'eclipse', name: 'วิหารสุริยคราส 🌑', desc: 'แท่นบูชาดารา! ศัตรู +240% เหรียญทอง +240%', cost: 2500, diffMult: 3.4, coinMult: 3.4, bgA: '#23122b', bgB: '#2d1738', grid: '#432352', propType: 'eclipse', bossName: '👑 เทพสุริยคราสโซลาริส' },
+            { id: 'celestial', name: 'อาณาจักรเทพเจ้าอาร์เคน 👑', desc: 'ด่านสุดท้ายในตำนาน! ศัตรู +320% เหรียญทอง +320%', cost: 3500, diffMult: 4.2, coinMult: 4.2, bgA: '#181e38', bgB: '#1f2747', grid: '#2e3a69', propType: 'celestial', bossName: '👑 มหาเทพจักรพรรดิอาร์เคน' }
         ];
 
         const PERM_UPGRADES = [
-            { id: 'might', name: 'พลังโจมตีพื้นฐาน', icon: '⚔️', desc: '+10% ดาเมจทุกอาวุธ', max: 5, baseCost: 80 },
-            { id: 'vitality', name: 'พลังชีวิตสูงสุด', icon: '❤️', desc: '+25 HP สูงสุด', max: 5, baseCost: 70 },
-            { id: 'haste', name: 'ความเร็วร่ายเวท', icon: '⚡', desc: '+6% ลดคูลดาวน์', max: 5, baseCost: 100 },
-            { id: 'greed', name: 'พรแห่งความมั่งคั่ง', icon: '🪙', desc: '+15% เหรียญทองที่ได้รับ', max: 5, baseCost: 90 }
+            { id: 'might', name: 'พลังเวทบริสุทธิ์', desc: '+10% ความเสียหายอาวุธทั้งหมด', max: 5, baseCost: 100 },
+            { id: 'vitality', name: 'หัวใจแห่งชีวิต', desc: '+25 พลังชีวิตสูงสุด (Max HP)', max: 5, baseCost: 100 },
+            { id: 'haste', name: 'ความเร็วร่ายเวท', desc: '-6% คูลดาวน์สกิลทั้งหมด', max: 5, baseCost: 120 },
+            { id: 'greed', name: 'พรแห่งโชคลาภ', desc: '+15% เหรียญทองที่ได้รับ', max: 5, baseCost: 120 }
         ];
 
         const ACHIEVEMENTS = [
-            { id: 'kill_500', name: 'นักล่ามือใหม่', icon: '🗡️', desc: 'กำจัดมอนสเตอร์สะสมครบ 500 ตัว', stat: 'totalKills', target: 500, reward: 50, title: 'นักล่าแห่งพงไพร', titleColor: '#34d399', bonusType: 'dmg', bonusVal: 0.05, bonusText: '+5% ดาเมจทั้งหมด' },
-            { id: 'kill_2500', name: 'เพชฌฆาตอาร์เคน', icon: '💀', desc: 'กำจัดมอนสเตอร์สะสมครบ 2,500 ตัว', stat: 'totalKills', target: 2500, reward: 120, title: 'เพชฌฆาตไร้เงา', titleColor: '#38bdf8', bonusType: 'dmg', bonusVal: 0.10, bonusText: '+10% ดาเมจทั้งหมด' },
-            { id: 'kill_10000', name: 'จ้าวแห่งการทำลายล้าง', icon: '🔥', desc: 'กำจัดมอนสเตอร์สะสมครบ 10,000 ตัว', stat: 'totalKills', target: 10000, reward: 350, title: 'เทพสงครามอาร์เคน', titleColor: '#f43f5e', bonusType: 'dmg', bonusVal: 0.18, bonusText: '+18% ดาเมจทั้งหมด' },
-            { id: 'evo_1', name: 'ผู้ตื่นรู้พลังเวท', icon: '🌟', desc: 'วิวัฒนาการอาวุธขั้นสุดยอดสำเร็จ 1 ครั้ง', stat: 'totalEvos', target: 1, reward: 60, title: 'ผู้ตื่นรู้พลังเวท', titleColor: '#facc15', bonusType: 'cdr', bonusVal: 0.06, bonusText: '+6% ลดคูลดาวน์' },
-            { id: 'mythic_1', name: 'ผู้หลอมรวมตำนาน', icon: '👑', desc: 'หลอมรวมอาวุธระดับ MYTHIC สำเร็จ 1 ครั้ง', stat: 'totalMythics', target: 1, reward: 200, title: 'จอมเวทตำนาน MYTHIC', titleColor: '#fb7185', bonusType: 'dmg', bonusVal: 0.15, bonusText: '+15% ดาเมจทั้งหมด' },
-            { id: 'survive_5m', name: 'ผู้รอดชีวิตทรหด', icon: '⏳', desc: 'เอาชีวิตรอดครบ 5 นาที (05:00) ในรอบเดียว', stat: 'bestTime', target: 300, reward: 100, title: 'ผู้พิชิตกาลเวลา', titleColor: '#c084fc', bonusType: 'hp', bonusVal: 40, bonusText: '+40 HP สูงสุด' },
-            { id: 'boss_1', name: 'ผู้ปราบราชันย์อสูร', icon: '🐉', desc: 'ปราบบอสใหญ่ประจำด่านสำเร็จ 1 ตัว', stat: 'totalBossKills', target: 1, reward: 150, title: 'ผู้พิชิตจ้าวอสูร', titleColor: '#fb923c', bonusType: 'hp', bonusVal: 60, bonusText: '+60 HP สูงสุด' },
-            { id: 'gold_1000', name: 'เศรษฐีแห่งอาร์เคน', icon: '💰', desc: 'สะสมเหรียญทองรวมตลอดการเล่นครบ 1,000 🪙', stat: 'totalCoinsEarned', target: 1000, reward: 120, title: 'มหาเศรษฐีอาร์เคน', titleColor: '#fde047', bonusType: 'coin', bonusVal: 0.20, bonusText: '+20% เหรียญทอง' }
+            { id: 'kill_500', icon: '🗡️', name: 'นักล่ามือใหม่', desc: 'กำจัดมอนสเตอร์สะสมครบ 500 ตัว', stat: 'totalKills', target: 500, rewardCoins: 150, title: 'นักล่าแห่งพงไพร', titleColor: '#6ee7b7', bonusType: 'might', bonusVal: 0.05, bonusText: '+5% ดาเมจทั้งหมด' },
+            { id: 'kill_2500', icon: '💀', name: 'เพชฌฆาตอาร์เคน', desc: 'กำจัดมอนสเตอร์สะสมครบ 2,500 ตัว', stat: 'totalKills', target: 2500, rewardCoins: 400, title: 'ยมทูตเงาอาร์เคน', titleColor: '#c084fc', bonusType: 'might', bonusVal: 0.10, bonusText: '+10% ดาเมจทั้งหมด' },
+            { id: 'kill_10000', icon: '🔥', name: 'จ้าวแห่งการทำลายล้าง', desc: 'กำจัดมอนสเตอร์สะสมครบ 10,000 ตัว', stat: 'totalKills', target: 10000, rewardCoins: 1000, title: 'เทพสงครามอาร์เคน', titleColor: '#fb7185', bonusType: 'might', bonusVal: 0.18, bonusText: '+18% ดาเมจทั้งหมด' },
+            { id: 'evo_1', icon: '🌟', name: 'ผู้ปลุกพลังอาวุธ', desc: 'วิวัฒนาการอาวุธขั้นสุดยอด 1 ครั้ง', stat: 'totalEvolutions', target: 1, rewardCoins: 250, title: 'ผู้ตื่นรู้แห่งเวท', titleColor: '#38bdf8', bonusType: 'haste', bonusVal: 0.06, bonusText: '-6% คูลดาวน์สกิล' },
+            { id: 'mythic_1', icon: '🔱', name: 'ช่างตีเหล็กในตำนาน', desc: 'หลอมรวมอาวุธระดับ MYTHIC สำเร็จ 1 ครั้ง', stat: 'totalMythics', target: 1, rewardCoins: 600, title: 'มหาจอมเวท MYTHIC', titleColor: '#facc15', bonusType: 'might', bonusVal: 0.15, bonusText: '+15% ดาเมจทั้งหมด' },
+            { id: 'survive_5m', icon: '⏳', name: 'ผู้รอดชีวิตเหล็กไหล', desc: 'เอาชีวิตรอดครบ 5 นาที (05:00) ในหนึ่งรอบ', stat: 'bestTime', target: 300, rewardCoins: 350, title: 'ผู้พิชิตกาลเวลา', titleColor: '#2dd4bf', bonusType: 'hp', bonusVal: 40, bonusText: '+40 Max HP' },
+            { id: 'boss_1', icon: '👑', name: 'ผู้พิชิตจ้าวอสูร', desc: 'สังหารบอสประจำด่านสำเร็จ 1 ตัว', stat: 'bossesKilled', target: 1, rewardCoins: 500, title: 'ผู้สังหารยักษ์อสูร', titleColor: '#fb923c', bonusType: 'hp', bonusVal: 60, bonusText: '+60 Max HP' },
+            { id: 'gold_1000', icon: '💰', name: 'มหาเศรษฐีอาร์เคน', desc: 'สะสมเหรียญทองรวมครบ 1,000 🪙', stat: 'totalCoinsEarned', target: 1000, rewardCoins: 300, title: 'อัครมหาเศรษฐี', titleColor: '#fde047', bonusType: 'greed', bonusVal: 0.20, bonusText: '+20% เหรียญทอง' }
         ];
 
-        // 21 Skills (13 Active Weapons + 8 Passives)
-        const UPGRADE_POOL = [
+        const SKILLS = {
             // Active Weapons (13)
-            { id: 'magic_missile', type: 'weapon', name: 'มิสไซล์เวทมนตร์', icon: '🔮', desc: 'ยิงกระสุนเวทติดตามศัตรูที่ใกล้ที่สุด' },
-            { id: 'fire_orb', type: 'weapon', name: 'วงแหวนเพลิง', icon: '🔥', desc: 'สร้างลูกไฟหมุนรอบตัวเผาผลาญศัตรู' },
-            { id: 'lightning', type: 'weapon', name: 'สายฟ้าฟาด', icon: '⚡', desc: 'เรียกสายฟ้าผ่าใส่ศัตรูแบบสุ่มรุนแรง' },
-            { id: 'chakram', type: 'weapon', name: 'กงจักรสังหาร', icon: '💠', desc: 'ขว้างกงจักรทะลุทะลวงศัตรูเป็นเส้นตรง' },
-            { id: 'holy_aura', type: 'weapon', name: 'เขตแดนศักดิ์สิทธิ์', icon: '☀️', desc: 'ออร่าแสงรอบตัวสร้างดาเมจต่อเนื่อง' },
-            { id: 'meteor', type: 'weapon', name: 'อุกกาบาตถล่ม', icon: '☄️', desc: 'เรียกดาวตกพุ่งชนระเบิดพื้นที่กว้าง' },
-            { id: 'frost_nova', type: 'weapon', name: 'คลื่นเยือกแข็ง', icon: '❄️', desc: 'ปล่อยคลื่นน้ำแข็งแช่แข็งศัตรูรอบตัว' },
-            { id: 'poison_flask', type: 'weapon', name: 'ขวดยาพิษมรณะ', icon: '🧪', desc: 'ปาขวดพิษสร้างบ่อกรดกัดกร่อนศัตรู' },
-            { id: 'wind_blade', type: 'weapon', name: 'ดาบวายุเฉือน', icon: '🌪️', desc: 'ปล่อยคลื่นลมความเร็วสูงกวาดศัตรู' },
-            { id: 'blood_scythe', type: 'weapon', name: 'เคียวโลหิต', icon: '🩸', desc: 'เหวี่ยงเคียวขนาดใหญ่รอบตัว' },
-            { id: 'arcane_beam', type: 'weapon', name: 'ลำแสงอาร์เคน', icon: '🔦', desc: 'ยิงเลเซอร์พลังงานเจาะเกราะศัตรู' },
-            { id: 'star_fall', type: 'weapon', name: 'ฝนดาวตกดารา', icon: '🌠', desc: 'โปรยดาวตกขนาดเล็กหลายลูกต่อเนื่อง' },
-            { id: 'spirit_wolf', type: 'weapon', name: 'วิญญาณหมาป่า', icon: '🐺', desc: 'อัญเชิญวิญญาณหมาป่าพุ่งขย้ำศัตรู' },
+            magic_missile: { id: 'magic_missile', type: 'weapon', icon: '🪄', name: 'ลูกศรเวทมนตร์', desc: 'ยิงลูกศรเวทติดตามศัตรูที่ใกล้ที่สุด', maxLv: 5, evoName: 'มหาศรจักรวาล', evoDesc: 'ยิงรัว 5 นัดพร้อมกันและเจาะทะลุศัตรู!' },
+            fire_orb: { id: 'fire_orb', type: 'weapon', icon: '🔥', name: 'ลูกแก้วเพลิง', desc: 'สร้างลูกไฟโคจรรอบตัวเผาศัตรูที่เข้าใกล้', maxLv: 5, evoName: 'วงแหวนสุริยเทพ', evoDesc: 'ลูกไฟ 6 ดวงหมุนความเร็วสูงพร้อมเผาไหม้รุนแรง!' },
+            lightning: { id: 'lightning', type: 'weapon', icon: '⚡', name: 'สายฟ้าฟาด', desc: 'เรียกสายฟ้าผ่าใส่ศัตรูแบบสุ่มพร้อมระเบิดวงกว้าง', maxLv: 5, evoName: 'พิโรธเทพอัสนี', evoDesc: 'สายฟ้าผ่าต่อเนื่อง 5 จุดพร้อมช็อตศัตรูรอบข้าง!' },
+            chakram: { id: 'chakram', type: 'weapon', icon: '💠', name: 'กงจักรสังหาร', desc: 'ขว้างกงจักรความเร็วสูงทะลุผ่านฝูงมอนสเตอร์', maxLv: 5, evoName: 'กงจักรผ่ามิติ', evoDesc: 'ขว้างกงจักรยักษ์ 4 ทิศทางสะท้อนไปมา!' },
+            holy_aura: { id: 'holy_aura', type: 'weapon', icon: '☀️', name: 'วิหารศักดิ์สิทธิ์', desc: 'สร้างเขตแดนแสงศักดิ์สิทธิ์สร้างความเสียหายรอบตัว', maxLv: 5, evoName: 'แดนสวรรค์นิรันดร์', evoDesc: 'ขยายอาณาเขตแสงกว้างใหญ่และดูดซับพลังชีวิต!' },
+            meteor: { id: 'meteor', type: 'weapon', icon: '☄️', name: 'ฝนดาวตก', desc: 'เรียกอุกกาบาตพุ่งชนพื้นระเบิดความเสียหายมหาศาล', maxLv: 5, evoName: 'วันสิ้นโลกดาราจักร', evoDesc: 'ฝนดาวตกยักษ์ถล่มต่อเนื่องทั่วทั้งฉาก!' },
+            frost_nova: { id: 'frost_nova', type: 'weapon', icon: '❄️', name: 'คลื่นเหมันต์', desc: 'ปล่อยคลื่นความเย็นแช่แข็งและลดความเร็วศัตรู', maxLv: 5, evoName: 'ยุคน้ำแข็งนิรันดร์', evoDesc: 'แช่แข็งศัตรูทั้งจอและสร้างความเสียหายทวีคูณ!' },
+            poison_flask: { id: 'poison_flask', type: 'weapon', icon: '🧪', name: 'ขวดพิษมรณะ', desc: 'ปาขวดกรดสร้างบ่อพิษกัดกร่อนศัตรูต่อเนื่อง', maxLv: 5, evoName: 'มหาสมุทรกรดมรณะ', evoDesc: 'บ่อพิษขนาดยักษ์ละลายศัตรูทุกตัวที่เดินผ่าน!' },
+            wind_blade: { id: 'wind_blade', type: 'weapon', icon: '🌪️', name: 'คลื่นดาบวายุ', desc: 'ฟันคลื่นลมพายุความเร็วสูงเจาะทะลุแนวหน้า', maxLv: 5, evoName: 'พายุสังหารไร้เงา', evoDesc: 'ปล่อยคลื่นวายุ 6 ทิศทางไม่หยุดยั้ง!' },
+            blood_scythe: { id: 'blood_scythe', type: 'weapon', icon: '🌙', name: 'เคียวโลหิต', desc: 'เหวี่ยงเคียวสีชาดกวาดล้างศัตรูรอบตัว', maxLv: 5, evoName: 'เคียวยมทูตกลืนวิญญาณ', evoDesc: 'เคียวยักษ์หมุนรอบตัวพร้อมฟื้นฟูเลือดเมื่อสังหาร!' },
+            arcane_beam: { id: 'arcane_beam', type: 'weapon', icon: '🔮', name: 'ลำแสงอาร์เคน', desc: 'ยิงลำแสงพลังงานเข้มข้นทะลุเป็นเส้นตรง', maxLv: 5, evoName: 'ลำแสงทำลายล้าง', evoDesc: 'ยิงลำแสงยักษ์ 3 ทิศทางกวาดล้างทุกสิ่ง!' },
+            star_fall: { id: 'star_fall', type: 'weapon', icon: '✨', name: 'ฝนดาวร่วง', desc: 'โปรยปรายสะเก็ดดาวตกใส่ศัตรูรอบตัว', maxLv: 5, evoName: 'ดาราจักรพิโรธ', evoDesc: 'ฝนดาวตกความเร็วแสงถล่มไม่ยั้ง!' },
+            spirit_wolf: { id: 'spirit_wolf', type: 'weapon', icon: '🐺', name: 'หมาป่าวิญญาณ', desc: 'อัญเชิญหมาป่าวิญญาณพุ่งชนและขย้ำศัตรู', maxLv: 5, evoName: 'ฝูงราชันย์หมาป่า', evoDesc: 'อัญเชิญฝูงหมาป่าวิญญาณ 4 ตัวไล่ล่าศัตรู!' },
+
             // Passives (8)
-            { id: 'power_tome', type: 'passive', name: 'ตำราพลังเวท', icon: '📕', desc: '+15% ดาเมจทุกสกิลต่อเลเวล' },
-            { id: 'haste_scroll', type: 'passive', name: 'ม้วนคัมภีร์เร่งร่าย', icon: '📜', desc: '-10% คูลดาวน์ทุกสกิลต่อเลเวล' },
-            { id: 'swift_boots', type: 'passive', name: 'รองเท้าสายลม', icon: '👢', desc: '+12% ความเร็วเคลื่อนที่ต่อเลเวล' },
-            { id: 'magnet_orb', type: 'passive', name: 'ลูกแก้วแม่เหล็ก', icon: '🧲', desc: '+35% ระยะดูดเพชร EXP และเหรียญ' },
-            { id: 'vital_heart', type: 'passive', name: 'หัวใจมังกร', icon: '💖', desc: '+30 HP สูงสุด และฟื้นฟูเลือดทันที' },
-            { id: 'vampire_fang', type: 'passive', name: 'เขี้ยวแวมไพร์', icon: '🧛', desc: 'มีโอกาสดูดเลือดเมื่อสังหารศัตรู' },
-            { id: 'greed_crown', type: 'passive', name: 'มงกุฎแห่งโชคลาภ', icon: '👑', desc: '+20% เหรียญทองและค่า EXP ที่ได้รับ' },
-            { id: 'thorn_armor', type: 'passive', name: 'เกราะหนามสะท้อน', icon: '🛡️', desc: 'ลดดาเมจที่ได้รับและสะท้อนกลับศัตรู' }
-        ];
+            power_tome: { id: 'power_tome', type: 'passive', icon: '📕', name: 'คัมภีร์พลังเวท', desc: '+15% ความเสียหายสกิลทั้งหมดต่อเลเวล', maxLv: 5 },
+            haste_scroll: { id: 'haste_scroll', type: 'passive', icon: '📜', name: 'ม้วนคัมภีร์เร่งร่าย', desc: '-10% คูลดาวน์สกิลทั้งหมดต่อเลเวล', maxLv: 5 },
+            swift_boots: { id: 'swift_boots', type: 'passive', icon: '👢', name: 'รองเท้าสายลม', desc: '+12% ความเร็วเคลื่อนที่ต่อเลเวล', maxLv: 5 },
+            magnet_orb: { id: 'magnet_orb', type: 'passive', icon: '🧲', name: 'ลูกแก้วแม่เหล็ก', desc: '+35% ระยะดูดเพชร EXP และเหรียญทอง', maxLv: 5 },
+            vital_heart: { id: 'vital_heart', type: 'passive', icon: '❤️', name: 'หัวใจมังกร', desc: '+30 Max HP และฟื้นฟูเลือดทันที', maxLv: 5 },
+            vampire_fang: { id: 'vampire_fang', type: 'passive', icon: '🧛', name: 'เขี้ยวแวมไพร์', desc: 'มีโอกาสดูดเลือดฟื้นฟู HP เมื่อกำจัดศัตรู', maxLv: 5 },
+            greed_crown: { id: 'greed_crown', type: 'passive', icon: '👑', name: 'มงกุฎแห่งความมั่งคั่ง', desc: '+20% เหรียญทองและ EXP ที่ได้รับ', maxLv: 5 },
+            thorn_armor: { id: 'thorn_armor', type: 'passive', icon: '🛡️', name: 'เกราะหนามสะท้อน', desc: 'ลดความเสียหายที่ได้รับและสะท้อนกลับ', maxLv: 5 }
+        };
 
-        // 10 Weapon Evolutions (Require Weapon Lv.5 + Specific Passive)
-        const EVOLUTIONS = [
-            { weapon: 'magic_missile', passive: 'haste_scroll', name: 'ปืนกลเวทมนตร์อนันต์', icon: '🌌', desc: 'ยิงมิสไซล์เวทความเร็วแสงไม่หยุดยั้ง!' },
-            { weapon: 'fire_orb', passive: 'power_tome', name: 'ดวงอาทิตย์เผาผลาญ', icon: '🌞', desc: 'ลูกไฟยักษ์ 6 ดวงหมุนเร็วและแรงมหาศาล!' },
-            { weapon: 'lightning', passive: 'greed_crown', name: 'พิพากษาสายฟ้าเทพเจ้า', icon: '⛈️', desc: 'สายฟ้าฟาดต่อเนื่องพร้อมระเบิดคลื่นพลัง!' },
-            { weapon: 'chakram', passive: 'swift_boots', name: 'กงจักรพายุสังหาร', icon: '☸️', desc: 'กงจักรยักษ์พุ่งกระจาย 8 ทิศทาง!' },
-            { weapon: 'holy_aura', passive: 'vital_heart', name: 'เทวาลัยศักดิ์สิทธิ์', icon: '👼', desc: 'วงเวทศักดิ์สิทธิ์ขนาดใหญ่เผาศัตรูและฟื้นฟู HP!' },
-            { weapon: 'meteor', passive: 'power_tome', name: 'วันสิ้นโลกอาร์มาเกดดอน', icon: '🌋', desc: 'อุกกาบาตยักษ์ถล่มรัวๆ ทั่วทั้งหน้าจอ!' },
-            { weapon: 'frost_nova', passive: 'magnet_orb', name: 'พายุเหมันต์นิรันดร์', icon: '🧊', desc: 'คลื่นเยือกแข็งวงกว้างแช่แข็งศัตรูทันที!' },
-            { weapon: 'poison_flask', passive: 'thorn_armor', name: 'มหาสมุทรพิษมรณะ', icon: '☣️', desc: 'บ่อพิษขนาดยักษ์ละลายศัตรูทุกตัวที่เดินผ่าน!' },
-            { weapon: 'wind_blade', passive: 'swift_boots', name: 'พายุทอร์นาโดไร้เทียมทาน', icon: '🌀', desc: 'คลื่นพายุยักษ์ฉีกกระชากศัตรูเป็นชิ้นๆ!' },
-            { weapon: 'blood_scythe', passive: 'vampire_fang', name: 'เคียวมัจจุราชสูบวิญญาณ', icon: '☠️', desc: 'เคียวโลหิตยักษ์ดูดพลังชีวิตศัตรูทุกครั้งที่ฟัน!' }
-        ];
-
-        // 5 Mythic Fusions (Combine 2 Evolved Weapons)
         const MYTHIC_FUSIONS = [
-            { id: 'mythic_cosmos', w1: 'magic_missile', w2: 'meteor', name: 'มหาเวทเอกภพถล่มดารา', icon: '🌠', desc: 'หลอมรวมมิสไซล์อนันต์ + อาร์มาเกดดอน!' },
-            { id: 'mythic_tempest', w1: 'lightning', w2: 'wind_blade', name: 'ราชันย์พายุอัสนีบาต', icon: '⚡', desc: 'หลอมรวมสายฟ้าเทพเจ้า + พายุทอร์นาโด!' },
-            { id: 'mythic_eclipse', w1: 'fire_orb', w2: 'frost_nova', name: 'สุริยคราสเพลิงเหมันต์', icon: '☯️', desc: 'หลอมรวมดวงอาทิตย์ + พายุเหมันต์!' },
-            { id: 'mythic_reaper', w1: 'blood_scythe', w2: 'chakram', name: 'กงจักรยมทูตสังหารเทพ', icon: '🔱', desc: 'หลอมรวมเคียวมัจจุราช + กงจักรพายุ!' },
-            { id: 'mythic_divine', w1: 'holy_aura', w2: 'poison_flask', name: 'พิพากษาสวรรค์และนรก', icon: '⚜️', desc: 'หลอมรวมเทวาลัย + มหาสมุทรพิษ!' }
+            { id: 'mythic_eclipse', icon: '🌞', name: 'สุริยคราสอาร์เคน', req: ['magic_missile', 'fire_orb'], desc: 'หลอมรวมมหาศรจักรวาล + วงแหวนสุริยเทพ ยิงศรเพลิงระเบิดรอบทิศ!' },
+            { id: 'mythic_tempest', icon: '⛈️', name: 'มหาพายุอัสนีเหมันต์', req: ['lightning', 'frost_nova'], desc: 'หลอมรวมพิโรธเทพอัสนี + ยุคน้ำแข็ง สายฟ้าแช่แข็งทั้งหน้าจอ!' },
+            { id: 'mythic_reaper', icon: '🩸', name: 'กงจักรยมทูตโลหิต', req: ['chakram', 'blood_scythe'], desc: 'หลอมรวมกงจักรผ่ามิติ + เคียวยมทูต สังหารและดูดเลือดมหาศาล!' },
+            { id: 'mythic_divine', icon: '🌌', name: 'เอกภพศักดิ์สิทธิ์', req: ['holy_aura', 'meteor'], desc: 'หลอมรวมแดนสวรรค์ + วันสิ้นโลก เรียกดาวตกศักดิ์สิทธิ์ถล่มไม่หยุด!' },
+            { id: 'mythic_plague', icon: '🐉', name: 'ฝูงอสูรพิษมรณะ', req: ['poison_flask', 'spirit_wolf'], desc: 'หลอมรวมมหาสมุทรกรด + ราชันย์หมาป่า หมาป่าพิษกัดกร่อนทั้งฉาก!' }
         ];
 
         // ==========================================
         // 3. SAVE SYSTEM
         // ==========================================
         let saveData = {
-            lang: 'th',
             coins: 0,
             bestTime: 0,
             unlockedHeroes: ['mage'],
             selectedHero: 'mage',
             unlockedMaps: ['forest'],
             selectedMap: 'forest',
-            perm: { might: 0, vitality: 0, haste: 0, greed: 0 },
-            stats: { totalKills: 0, totalEvos: 0, totalMythics: 0, totalBossKills: 0, totalCoinsEarned: 0 },
-            claimedAch: [],
-            equippedTitle: null
+            permLevels: { might: 0, vitality: 0, haste: 0, greed: 0 },
+            totalKills: 0,
+            totalEvolutions: 0,
+            totalMythics: 0,
+            bossesKilled: 0,
+            totalCoinsEarned: 0,
+            claimedAchievements: [],
+            equippedTitle: null,
+            lang: 'th'
         };
 
         function loadSave() {
             try {
-                const raw = localStorage.getItem('arcane_survivor_save_v2');
+                const raw = localStorage.getItem('arcane_survivor_save_v3');
                 if (raw) {
                     const parsed = JSON.parse(raw);
-                    saveData = {
-                        ...saveData,
-                        ...parsed,
-                        perm: { ...saveData.perm, ...(parsed.perm || {}) },
-                        stats: { ...saveData.stats, ...(parsed.stats || {}) },
-                        claimedAch: Array.isArray(parsed.claimedAch) ? parsed.claimedAch : []
-                    };
-                    if (saveData.lang === 'en' || saveData.lang === 'th') currentLang = saveData.lang;
+                    saveData = { ...saveData, ...parsed };
+                    if (!saveData.permLevels) saveData.permLevels = { might: 0, vitality: 0, haste: 0, greed: 0 };
+                    if (!saveData.claimedAchievements) saveData.claimedAchievements = [];
+                    if (saveData.lang) currentLang = saveData.lang;
                 }
             } catch (e) {}
         }
 
         function writeSave() {
             try {
-                localStorage.setItem('arcane_survivor_save_v2', JSON.stringify(saveData));
+                localStorage.setItem('arcane_survivor_save_v3', JSON.stringify(saveData));
             } catch (e) {}
         }
 
+        function getEquippedTitleObj() {
+            if (!saveData.equippedTitle) return null;
+            return ACHIEVEMENTS.find(a => a.id === saveData.equippedTitle) || null;
+        }
+
+        function getLocHero(h) {
+            if (currentLang === 'en' && EN_DATA.heroes[h.id]) {
+                return { ...h, ...EN_DATA.heroes[h.id] };
+            }
+            return h;
+        }
+
+        function getLocMap(m) {
+            if (currentLang === 'en' && EN_DATA.maps[m.id]) {
+                return { ...m, ...EN_DATA.maps[m.id] };
+            }
+            return m;
+        }
+
+        function getLocAch(a) {
+            if (currentLang === 'en' && EN_DATA.ach[a.id]) {
+                return { ...a, ...EN_DATA.ach[a.id] };
+            }
+            return a;
+        }
+
+        function getLocSkill(sk) {
+            if (currentLang === 'en' && EN_DATA.skills[sk.id]) {
+                return { ...sk, ...EN_DATA.skills[sk.id] };
+            }
+            return sk;
+        }
+
         // ==========================================
-        // 4. CO-OP MULTIPLAYER ENGINE (Hybrid PeerJS + BroadcastChannel)
+        // 4. ONLINE CO-OP MULTIPLAYER (PEERJS)
         // ==========================================
         const coop = {
+            peer: null,
+            conn: null,
             role: 'solo', // 'solo' | 'host' | 'client'
             connected: false,
             roomCode: '',
-            peer: null,
-            conn: null,
-            bc: null,
             partner: null,
             syncTimer: 0
         };
 
-        function isPreviewSandbox() {
-            return window.location.protocol === 'about:' ||
-                   window.location.href.includes('usercontent.goog') ||
-                   window.location.hostname === '';
-        }
-
-        function sendCoopMsg(payload) {
-            try {
-                if (coop.conn && coop.conn.open) coop.conn.send(payload);
-                if (coop.bc) coop.bc.postMessage({ room: coop.roomCode, sender: coop.role, payload });
-            } catch (e) {}
-        }
-
         function showCoopToast(msg) {
             const toast = document.getElementById('coop-toast');
             const txt = document.getElementById('coop-toast-text');
-            if (toast && txt) {
-                txt.textContent = msg;
-                toast.classList.remove('hidden');
-            }
+            if (!toast || !txt) return;
+            txt.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 6000);
         }
 
         function updateCoopUI() {
             const pill = document.getElementById('coop-status-pill');
-            const badge = document.getElementById('coop-badge');
             const peerBox = document.getElementById('coop-peer-box');
-            const startLabel = document.getElementById('btn-start-label');
+            const peerInfo = document.getElementById('coop-peer-info');
+            const badge = document.getElementById('coop-badge');
+            const startBtn = document.getElementById('btn-start');
+            const startLbl = document.getElementById('btn-start-label');
 
+            if (!pill) return;
             if (coop.connected) {
+                pill.className = 'px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-extrabold';
                 pill.textContent = coop.role === 'host' ? t('coopHostOn') : t('coopClientOn');
-                pill.className = 'px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-bold';
-                badge.classList.remove('hidden');
                 peerBox.classList.remove('hidden');
-                startLabel.textContent = coop.role === 'host'
-                    ? (currentLang === 'en' ? 'Start Co-op With Friend!' : 'เริ่มเกม Co-op พร้อมเพื่อน!')
-                    : (currentLang === 'en' ? 'Waiting for Host to start...' : 'รอหัวหน้าห้องกดเริ่มเกม...');
-            } else if (coop.role === 'host') {
-                pill.textContent = t('coopHostWait');
-                pill.className = 'px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold';
+                peerInfo.textContent = coop.role === 'host'
+                    ? (currentLang === 'th' ? '🎉 เพื่อนเข้าร่วมห้องแล้ว! กดปุ่ม "เริ่มเกม" เพื่อลุยพร้อมกัน' : '🎉 Partner joined! Press "START GAME" to play together')
+                    : (currentLang === 'th' ? '✅ เชื่อมต่อกับหัวหน้าห้องแล้ว! รอหัวหน้าห้องกดเริ่มเกม...' : '✅ Connected to Host! Waiting for Host to start...');
                 badge.classList.remove('hidden');
+                if (coop.role === 'client') {
+                    startBtn.classList.add('opacity-60');
+                    startLbl.textContent = currentLang === 'th' ? 'รอหัวหน้าห้องเริ่มเกม...' : 'Waiting for Host...';
+                } else {
+                    startBtn.classList.remove('opacity-60');
+                    startLbl.textContent = currentLang === 'th' ? 'เริ่มเกมพร้อมเพื่อน (START CO-OP)' : 'START CO-OP GAME';
+                }
+            } else if (coop.role === 'host') {
+                pill.className = 'px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold';
+                pill.textContent = t('coopHostWait');
                 peerBox.classList.add('hidden');
-                startLabel.textContent = t('startBtn');
-            } else {
-                pill.textContent = t('coopSolo');
-                pill.className = 'px-3 py-1 rounded-full bg-slate-800 text-slate-300 text-xs font-bold';
                 badge.classList.add('hidden');
+                startBtn.classList.remove('opacity-60');
+                startLbl.textContent = t('startBtn');
+            } else {
+                pill.className = 'px-3 py-1 rounded-full bg-slate-800 text-slate-300 text-xs font-bold';
+                pill.textContent = t('coopSolo');
                 peerBox.classList.add('hidden');
-                document.getElementById('coop-toast').classList.add('hidden');
-                startLabel.textContent = t('startBtn');
+                badge.classList.add('hidden');
+                startBtn.classList.remove('opacity-60');
+                startLbl.textContent = t('startBtn');
             }
         }
 
-        function cleanupCoop() {
-            try { if (coop.conn) coop.conn.close(); } catch (e) {}
-            try { if (coop.peer) coop.peer.destroy(); } catch (e) {}
-            try { if (coop.bc) coop.bc.close(); } catch (e) {}
-            coop.role = 'solo';
-            coop.connected = false;
-            coop.conn = null;
-            coop.peer = null;
-            coop.bc = null;
-            coop.partner = null;
-            updateCoopUI();
-        }
+        function setupConnection(conn) {
+            coop.conn = conn;
+            conn.on('open', () => {
+                coop.connected = true;
+                updateCoopUI();
+                showCoopToast(currentLang === 'th' ? '🎉 เพื่อนเข้าร่วมห้องแล้ว! พร้อมลุยได้ทันที' : '🎉 Partner connected! Ready for Co-op');
+                const h = getLocHero(HEROES.find(x => x.id === saveData.selectedHero) || HEROES[0]);
+                const tObj = getEquippedTitleObj();
+                conn.send({
+                    type: 'hello',
+                    heroId: h.id,
+                    heroName: h.name,
+                    outfit: h.outfit,
+                    titleText: tObj ? getLocAch(tObj).title : '',
+                    titleColor: tObj ? tObj.titleColor : '#fde047'
+                });
+            });
 
-        function setupBroadcastFallback(roomCode) {
-            if ('BroadcastChannel' in window) {
-                coop.bc = new BroadcastChannel('arcane_coop_channel');
-                coop.bc.onmessage = (ev) => {
-                    if (!ev.data || ev.data.room !== roomCode || ev.data.sender === coop.role) return;
-                    handleCoopData(ev.data.payload);
-                };
-            }
+            conn.on('data', (data) => {
+                if (!data || typeof data !== 'object') return;
+                if (data.type === 'hello') {
+                    coop.partner = {
+                        x: 0, y: 0, hp: 120, maxHp: 120,
+                        heroId: data.heroId,
+                        heroName: data.heroName,
+                        outfit: data.outfit,
+                        titleText: data.titleText || '',
+                        titleColor: data.titleColor || '#fde047',
+                        walkAnim: 0, facingX: 1
+                    };
+                } else if (data.type === 'start' && coop.role === 'client') {
+                    saveData.selectedMap = data.mapId || 'forest';
+                    startGame(true);
+                } else if (data.type === 'state') {
+                    if (!coop.partner) coop.partner = {};
+                    Object.assign(coop.partner, data.player);
+                } else if (data.type === 'xp' && player) {
+                    gainExp(data.amount || 1);
+                }
+            });
+
+            conn.on('close', () => {
+                cleanupCoop();
+            });
         }
 
         function hostCoopRoom() {
             cleanupCoop();
             const code = String(Math.floor(1000 + Math.random() * 9000));
-            coop.role = 'host';
             coop.roomCode = code;
+            coop.role = 'host';
             document.getElementById('coop-room-code').textContent = `ARC-${code}`;
             updateCoopUI();
-            setupBroadcastFallback(code);
 
-            if (!isPreviewSandbox() && typeof Peer !== 'undefined') {
-                try {
-                    const peer = new Peer(`arcane-survivor-room-${code}`);
-                    coop.peer = peer;
-                    peer.on('connection', (conn) => {
-                        coop.conn = conn;
-                        conn.on('data', (data) => handleCoopData(data));
-                        conn.on('close', () => {
-                            coop.connected = false;
-                            coop.partner = null;
-                            updateCoopUI();
-                        });
-                    });
-                    peer.on('error', () => {});
-                } catch (e) {}
+            if (typeof Peer !== 'undefined') {
+                coop.peer = new Peer(`arcane-survivor-${code}`);
+                coop.peer.on('connection', (conn) => {
+                    setupConnection(conn);
+                });
             }
         }
 
@@ -842,231 +668,95 @@
             coop.role = 'client';
             coop.roomCode = raw;
             updateCoopUI();
-            setupBroadcastFallback(raw);
 
-            const myHero = HEROES.find(h => h.id === saveData.selectedHero) || HEROES[0];
-            const myTitle = ACHIEVEMENTS.find(a => a.id === saveData.equippedTitle);
-            const reqPayload = {
-                type: 'join_req',
-                heroName: myHero.name,
-                outfit: myHero.outfit,
-                titleText: myTitle ? myTitle.title : '',
-                titleColor: myTitle ? myTitle.titleColor : '#fde047'
-            };
-
-            // Send via BroadcastChannel immediately for local tabs
-            setTimeout(() => sendCoopMsg(reqPayload), 150);
-
-            if (!isPreviewSandbox() && typeof Peer !== 'undefined') {
-                try {
-                    const peer = new Peer();
-                    coop.peer = peer;
-                    peer.on('open', () => {
-                        const conn = peer.connect(`arcane-survivor-room-${raw}`);
-                        coop.conn = conn;
-                        conn.on('open', () => sendCoopMsg(reqPayload));
-                        conn.on('data', (data) => handleCoopData(data));
-                        conn.on('close', () => {
-                            coop.connected = false;
-                            coop.partner = null;
-                            updateCoopUI();
-                        });
-                    });
-                    peer.on('error', () => {});
-                } catch (e) {}
-            }
-        }
-
-        function handleCoopData(data) {
-            if (!data || !data.type) return;
-            if (data.type === 'join_req' && coop.role === 'host') {
-                coop.connected = true;
-                coop.partner = {
-                    x: 45, y: 0, hp: 120, maxHp: 120,
-                    outfit: data.outfit || HEROES[0].outfit, walkAnim: 0, heroName: data.heroName || 'เพื่อนร่วมทีม',
-                    titleText: data.titleText || '', titleColor: data.titleColor || '#fde047'
-                };
-                const myHero = HEROES.find(h => h.id === saveData.selectedHero) || HEROES[0];
-                const myTitle = ACHIEVEMENTS.find(a => a.id === saveData.equippedTitle);
-                sendCoopMsg({
-                    type: 'join_ack',
-                    heroName: myHero.name,
-                    outfit: myHero.outfit,
-                    titleText: myTitle ? myTitle.title : '',
-                    titleColor: myTitle ? myTitle.titleColor : '#fde047'
+            if (typeof Peer !== 'undefined') {
+                coop.peer = new Peer();
+                coop.peer.on('open', () => {
+                    const conn = coop.peer.connect(`arcane-survivor-${raw}`);
+                    setupConnection(conn);
                 });
-                document.getElementById('coop-peer-info').textContent = `เชื่อมต่อกับ "${coop.partner.heroName}" สำเร็จ!`;
-                showCoopToast(`🎉 "${coop.partner.heroName}" เข้าร่วมห้องของคุณแล้ว! (2/2 คน)`);
-                updateCoopUI();
-                sfx.playLevelUp();
-            } else if (data.type === 'join_ack' && coop.role === 'client') {
-                coop.connected = true;
-                coop.partner = {
-                    x: 0, y: 0, hp: 120, maxHp: 120,
-                    outfit: data.outfit || HEROES[0].outfit, walkAnim: 0, heroName: data.heroName || 'หัวหน้าห้อง',
-                    titleText: data.titleText || '', titleColor: data.titleColor || '#fde047'
-                };
-                document.getElementById('coop-peer-info').textContent = `เข้าร่วมห้องของ "${coop.partner.heroName}" สำเร็จ!`;
-                showCoopToast(`🎉 เชื่อมต่อกับห้องของ "${coop.partner.heroName}" สำเร็จ! รอหัวหน้ากดเริ่มเกม`);
-                updateCoopUI();
-                sfx.playLevelUp();
-            } else if (data.type === 'start_game') {
-                if (coop.role === 'client') {
-                    saveData.selectedMap = data.mapId || 'forest';
-                    startGame(true);
-                }
-            } else if (data.type === 'state') {
-                if (coop.partner) {
-                    coop.partner.x = Number(data.x) || 0;
-                    coop.partner.y = Number(data.y) || 0;
-                    coop.partner.hp = Number(data.hp) || 100;
-                    coop.partner.maxHp = Number(data.maxHp) || 100;
-                    coop.partner.outfit = data.outfit || HEROES[0].outfit;
-                    coop.partner.walkAnim = Number(data.walkAnim) || 0;
-                    coop.partner.titleText = data.titleText || '';
-                    coop.partner.titleColor = data.titleColor || '#fde047';
-                }
-            } else if (data.type === 'shared_xp' && player && gameState === 'PLAYING') {
-                gainXP(data.amount || 5, true);
-            } else if (data.type === 'world_sync' && coop.role === 'client' && gameState === 'PLAYING') {
-                if (Array.isArray(data.enemies)) {
-                    enemies = data.enemies.map(se => ({
-                        x: Number(se.x) || 0,
-                        y: Number(se.y) || 0,
-                        radius: Number(se.r) || 15,
-                        hp: Number(se.hp) || 10,
-                        maxHp: Number(se.mhp) || 10,
-                        type: se.t || 'normal',
-                        isStageBoss: !!se.boss,
-                        bossName: se.bn || '',
-                        walkAnim: Number(se.wa) || 0,
-                        hitFlash: 0
-                    }));
-                }
             }
         }
 
-        // ==========================================
-        // 5. CORE GAME STATE & CANVAS SETUP
-        // ==========================================
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
-
-        let gameState = 'MENU'; // 'MENU' | 'PLAYING' | 'LEVELUP' | 'PAUSED' | 'GAMEOVER'
-        let player = null;
-        let enemies = [];
-        let projectiles = [];
-        let enemyProjectiles = [];
-        let hazardZones = [];
-        let gems = [];
-        let chests = [];
-        let floatingTexts = [];
-        let particles = [];
-
-        let elapsedTime = 0;
-        let killCount = 0;
-        let sessionCoins = 0;
-        let spawnTimer = 0;
-        let swarmTimer = 60;
-        let chestSpawnTimer = 18;
-        let boss5Spawned = false;
-        let boss10Spawned = false;
-        let weaponTimers = {};
-
-        function resizeCanvas() {
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
+        function cleanupCoop() {
+            if (coop.conn) { try { coop.conn.close(); } catch (e) {} }
+            if (coop.peer) { try { coop.peer.destroy(); } catch (e) {} }
+            coop.peer = null;
+            coop.conn = null;
+            coop.role = 'solo';
+            coop.connected = false;
+            coop.partner = null;
+            updateCoopUI();
         }
-        window.addEventListener('resize', resizeCanvas);
-        resizeCanvas();
-
-        // Input Handling (WASD + Arrows + Touch/Mouse Drag)
-        const keys = {};
-        window.addEventListener('keydown', (e) => {
-            keys[e.code] = true;
-            keys[e.key.toLowerCase()] = true;
-        });
-        window.addEventListener('keyup', (e) => {
-            keys[e.code] = false;
-            keys[e.key.toLowerCase()] = false;
-        });
-
-        let pointerActive = false;
-        let pointerStart = { x: 0, y: 0 };
-        let pointerVec = { x: 0, y: 0 };
-
-        canvas.addEventListener('pointerdown', (e) => {
-            if (gameState !== 'PLAYING') return;
-            sfx.init();
-            pointerActive = true;
-            pointerStart = { x: e.clientX, y: e.clientY };
-            pointerVec = { x: 0, y: 0 };
-        });
-        window.addEventListener('pointermove', (e) => {
-            if (!pointerActive) return;
-            const dx = e.clientX - pointerStart.x;
-            const dy = e.clientY - pointerStart.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 8) {
-                pointerVec = { x: dx / dist, y: dy / dist };
-            } else {
-                pointerVec = { x: 0, y: 0 };
-            }
-        });
-        window.addEventListener('pointerup', () => {
-            pointerActive = false;
-            pointerVec = { x: 0, y: 0 };
-        });
 
         // ==========================================
-        // 6. MENU RENDERING & ACHIEVEMENTS
+        // 5. MENU & TABS RENDERING
         // ==========================================
         function formatTime(sec) {
-            const m = String(Math.floor(sec / 60)).padStart(2, '0');
-            const s = String(Math.floor(sec % 60)).padStart(2, '0');
-            return `${m}:${s}`;
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
         }
 
+        function switchTab(tab) {
+            const tabs = ['play', 'achievements', 'coop', 'shop'];
+            tabs.forEach(tName => {
+                const btn = document.getElementById(`tab-${tName}`);
+                const page = document.getElementById(`page-${tName}`);
+                if (tName === tab) {
+                    btn.className = 'py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow transition flex items-center justify-center gap-1 cursor-pointer';
+                    page.classList.remove('hidden');
+                } else {
+                    btn.className = 'py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-400 hover:text-white transition flex items-center justify-center gap-1 cursor-pointer';
+                    page.classList.add('hidden');
+                }
+            });
+        }
+
+        document.getElementById('tab-play').onclick = () => switchTab('play');
+        document.getElementById('tab-achievements').onclick = () => switchTab('achievements');
+        document.getElementById('tab-coop').onclick = () => switchTab('coop');
+        document.getElementById('tab-shop').onclick = () => switchTab('shop');
+        document.getElementById('btn-go-maps').onclick = () => switchTab('shop');
+
         function renderMenu() {
-            applyStaticTranslations();
-            document.getElementById('menu-coins').textContent = saveData.coins;
+            document.getElementById('menu-coins').textContent = saveData.coins.toLocaleString();
             document.getElementById('menu-best-time').textContent = formatTime(saveData.bestTime);
-            const curMap = MAPS.find(m => m.id === saveData.selectedMap) || MAPS[0];
-            const curMapName = currentLang === 'en' && EN_DATA.maps[curMap.id] ? EN_DATA.maps[curMap.id].name : curMap.name;
-            const mapLinkBtn = document.getElementById('btn-go-maps');
-            if (mapLinkBtn) {
-                mapLinkBtn.innerHTML = `${t('curMapPrefix')}<span id="current-map-label">${curMapName} ${curMap.icon}</span> →`;
-            }
+
+            const curMap = getLocMap(MAPS.find(m => m.id === saveData.selectedMap) || MAPS[0]);
+            document.getElementById('current-map-label').textContent = curMap.name;
 
             // Render Heroes
             const heroGrid = document.getElementById('hero-grid');
             heroGrid.innerHTML = '';
-            HEROES.forEach(h => {
+            HEROES.forEach(rawH => {
+                const h = getLocHero(rawH);
                 const unlocked = saveData.unlockedHeroes.includes(h.id);
                 const selected = saveData.selectedHero === h.id;
-                const hLoc = (currentLang === 'en' && EN_DATA.heroes[h.id]) ? EN_DATA.heroes[h.id] : h;
                 const card = document.createElement('div');
-                card.className = `p-3.5 rounded-2xl border cursor-pointer card-hover flex flex-col justify-between gap-2 ${
-                    selected ? 'bg-indigo-950/80 border-indigo-400 shadow-lg' : 'bg-slate-900/85 border-slate-800'
+                card.className = `p-3 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-2.5 ${
+                    selected ? 'bg-indigo-950/80 border-indigo-400 shadow-lg shadow-indigo-950/50'
+                    : unlocked ? 'bg-slate-900/80 border-slate-800 hover:border-slate-600'
+                    : 'bg-slate-950/70 border-slate-800/70 opacity-85'
                 }`;
+
                 card.innerHTML = `
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex items-center gap-2.5">
-                            <span class="text-2xl">${h.icon}</span>
-                            <div>
-                                <div class="text-sm font-extrabold text-white">${hLoc.name}</div>
-                                <div class="text-[11px] font-bold text-cyan-300">${hLoc.role}</div>
-                            </div>
+                    <div class="space-y-0.5">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-extrabold text-sm text-white">${h.name}</span>
+                            ${selected ? `<span class="px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 text-[10px] font-bold">${t('selectedTag')}</span>` : ''}
                         </div>
-                        ${!unlocked ? `<span class="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-black">🪙 ${h.cost}</span>`
-                        : selected ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-500 text-white text-[10px] font-bold">${t('selectedTag')}</span>` : ''}
+                        <div class="text-[11px] text-cyan-300 font-semibold">${t('weaponPrefix')}${h.weaponName} • ❤️ ${h.hp}</div>
+                        <div class="text-[11px] text-slate-400 line-clamp-1">${h.desc}</div>
                     </div>
-                    <p class="text-xs text-slate-400">${hLoc.desc}</p>
-                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-300 pt-1 border-t border-slate-800/80">
-                        <span>❤️ ${h.hp} • 👟 ${h.speed}</span>
-                        <span class="text-amber-300">${t('weaponPrefix')}${hLoc.weaponName}</span>
+                    <div class="shrink-0">
+                        ${unlocked
+                            ? `<span class="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold">${selected ? '✓' : 'เลือก'}</span>`
+                            : `<button class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold">🪙 ${h.cost}</button>`
+                        }
                     </div>
                 `;
+
                 card.onclick = () => {
                     sfx.init();
                     if (unlocked) {
@@ -1086,23 +776,134 @@
                 heroGrid.appendChild(card);
             });
 
+            // Render Achievements & Titles
+            const achGrid = document.getElementById('achievements-grid');
+            achGrid.innerHTML = '';
+            let hasUnclaimed = false;
+
+            const eqTitle = getEquippedTitleObj();
+            document.getElementById('equipped-title-display').textContent = eqTitle ? `« ${getLocAch(eqTitle).title} »` : t('noTitle');
+            document.getElementById('equipped-title-bonus').textContent = t('bonusPrefix') + (eqTitle ? getLocAch(eqTitle).bonusText : '-');
+
+            ACHIEVEMENTS.forEach(rawA => {
+                const a = getLocAch(rawA);
+                const curVal = saveData[a.stat] || 0;
+                const done = curVal >= a.target;
+                const claimed = saveData.claimedAchievements.includes(a.id);
+                const equipped = saveData.equippedTitle === a.id;
+                if (done && !claimed) hasUnclaimed = true;
+
+                const row = document.createElement('div');
+                row.className = `p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
+                    claimed ? 'bg-slate-900/90 border-amber-500/30'
+                    : done ? 'bg-amber-950/40 border-amber-400 animate-pulse'
+                    : 'bg-slate-950/70 border-slate-800'
+                }`;
+
+                row.innerHTML = `
+                    <div class="space-y-0.5">
+                        <div class="flex items-center gap-2">
+                            <span class="text-lg">${a.icon}</span>
+                            <span class="font-extrabold text-sm text-white">${a.name}</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-[11px] font-bold" style="color:${a.titleColor}">« ${a.title} »</span>
+                        </div>
+                        <div class="text-xs text-slate-400">${a.desc} • <span class="text-emerald-300 font-semibold">${a.bonusText}</span></div>
+                        <div class="text-[11px] text-slate-500">${t('progressPrefix')}${Math.min(curVal, a.target).toLocaleString()} / ${a.target.toLocaleString()}</div>
+                    </div>
+                    <div>
+                        ${!claimed && done
+                            ? `<button class="btn-claim px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow cursor-pointer">${t('claimPrefix')}${a.rewardCoins} 🪙</button>`
+                            : claimed
+                            ? `<button class="btn-equip px-3.5 py-2 rounded-xl ${equipped ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'} text-xs font-extrabold cursor-pointer">${equipped ? t('equippedBtn') : t('equipBtn')}</button>`
+                            : `<span class="px-3 py-1.5 rounded-xl bg-slate-900 text-slate-500 text-xs font-bold">🔒 ${a.rewardCoins} 🪙</span>`
+                        }
+                    </div>
+                `;
+
+                const btnClaim = row.querySelector('.btn-claim');
+                if (btnClaim) {
+                    btnClaim.onclick = () => {
+                        saveData.claimedAchievements.push(a.id);
+                        saveData.coins += a.rewardCoins;
+                        saveData.equippedTitle = a.id;
+                        writeSave();
+                        sfx.playLevelUp();
+                        renderMenu();
+                    };
+                }
+                const btnEquip = row.querySelector('.btn-equip');
+                if (btnEquip) {
+                    btnEquip.onclick = () => {
+                        saveData.equippedTitle = equipped ? null : a.id;
+                        writeSave();
+                        sfx.playGem();
+                        renderMenu();
+                    };
+                }
+                achGrid.appendChild(row);
+            });
+
+            const achBadge = document.getElementById('ach-badge');
+            if (hasUnclaimed) achBadge.classList.remove('hidden');
+            else achBadge.classList.add('hidden');
+
+            // Render Permanent Upgrades
+            const permGrid = document.getElementById('perm-grid');
+            permGrid.innerHTML = '';
+            PERM_UPGRADES.forEach(p => {
+                const lv = saveData.permLevels[p.id] || 0;
+                const isMax = lv >= p.max;
+                const cost = p.baseCost * (lv + 1);
+                const locP = (currentLang === 'en' && EN_DATA.perm[p.id]) ? { ...p, ...EN_DATA.perm[p.id] } : p;
+
+                const card = document.createElement('div');
+                card.className = 'p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2';
+                card.innerHTML = `
+                    <div>
+                        <div class="font-extrabold text-sm text-white">${locP.name} <span class="text-xs text-cyan-300">(Lv.${lv}/${p.max})</span></div>
+                        <div class="text-xs text-slate-400">${locP.desc}</div>
+                    </div>
+                    <button class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${isMax ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 border border-amber-400/50 text-amber-300 hover:bg-amber-500/30 cursor-pointer'}">
+                        ${isMax ? 'MAX' : `🪙 ${cost}`}
+                    </button>
+                `;
+                card.querySelector('button').onclick = () => {
+                    if (!isMax && saveData.coins >= cost) {
+                        saveData.coins -= cost;
+                        saveData.permLevels[p.id] = lv + 1;
+                        writeSave();
+                        sfx.playLevelUp();
+                        renderMenu();
+                    }
+                };
+                permGrid.appendChild(card);
+            });
+
             // Render Maps
             const mapGrid = document.getElementById('map-grid');
             mapGrid.innerHTML = '';
-            MAPS.forEach(m => {
+            MAPS.forEach(rawM => {
+                const m = getLocMap(rawM);
                 const unlocked = saveData.unlockedMaps.includes(m.id);
                 const selected = saveData.selectedMap === m.id;
-                const mLoc = (currentLang === 'en' && EN_DATA.maps[m.id]) ? EN_DATA.maps[m.id] : m;
                 const card = document.createElement('div');
-                card.className = `p-3 rounded-2xl border cursor-pointer card-hover space-y-1.5 ${
-                    selected ? 'bg-emerald-950/70 border-emerald-400' : 'bg-slate-900/85 border-slate-800'
+                card.className = `p-3 rounded-2xl border transition cursor-pointer flex flex-col justify-between gap-2 ${
+                    selected ? 'bg-emerald-950/60 border-emerald-400'
+                    : unlocked ? 'bg-slate-900/80 border-slate-800 hover:border-slate-600'
+                    : 'bg-slate-950/70 border-slate-800/70 opacity-85'
                 }`;
                 card.innerHTML = `
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm font-extrabold text-white">${m.icon} ${mLoc.name}</span>
-                        ${!unlocked ? `<span class="text-xs font-black text-amber-300">🪙 ${m.cost}</span>` : selected ? `<span class="text-[10px] font-bold text-emerald-300">${t('selectedMapTag')}</span>` : ''}
+                    <div>
+                        <div class="font-extrabold text-sm text-white">${m.name}</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">${m.desc}</div>
                     </div>
-                    <p class="text-[11px] text-slate-400">${mLoc.desc}</p>
+                    <div class="flex items-center justify-between pt-1">
+                        <span class="text-[11px] font-bold text-amber-300">🪙 x${m.coinMult.toFixed(2)}</span>
+                        ${unlocked
+                            ? `<span class="px-2.5 py-1 rounded-lg ${selected ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'} text-xs font-extrabold">${selected ? t('selectedMapTag') : 'เลือก'}</span>`
+                            : `<span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold">🪙 ${m.cost}</span>`
+                        }
+                    </div>
                 `;
                 card.onclick = () => {
                     if (unlocked) {
@@ -1122,470 +923,357 @@
                 mapGrid.appendChild(card);
             });
 
-            // Render Permanent Upgrades
-            const permGrid = document.getElementById('perm-grid');
-            permGrid.innerHTML = '';
-            PERM_UPGRADES.forEach(p => {
-                const lv = saveData.perm[p.id] || 0;
-                const maxed = lv >= p.max;
-                const cost = p.baseCost * (lv + 1);
-                const pLoc = (currentLang === 'en' && EN_DATA.perm[p.id]) ? EN_DATA.perm[p.id] : p;
-                const card = document.createElement('div');
-                card.className = 'p-3 rounded-2xl bg-slate-900/85 border border-slate-800 flex items-center justify-between gap-2';
-                card.innerHTML = `
-                    <div>
-                        <div class="text-xs sm:text-sm font-extrabold text-white">${p.icon} ${pLoc.name} <span class="text-cyan-300">(Lv.${lv}/${p.max})</span></div>
-                        <div class="text-[11px] text-slate-400">${pLoc.desc}</div>
-                    </div>
-                    <button class="px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer ${
-                        maxed ? 'bg-slate-800 text-emerald-400' : saveData.coins >= cost ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-slate-800 text-slate-500'
-                    }">
-                        ${maxed ? 'MAX' : `🪙 ${cost}`}
-                    </button>
-                `;
-                card.querySelector('button').onclick = () => {
-                    if (!maxed && saveData.coins >= cost) {
-                        saveData.coins -= cost;
-                        saveData.perm[p.id] = lv + 1;
-                        writeSave();
-                        sfx.playLevelUp();
-                        renderMenu();
-                    }
-                };
-                permGrid.appendChild(card);
-            });
-
-            renderAchievements();
+            applyStaticTranslations();
         }
-
-        function getStatProgress(statKey) {
-            if (statKey === 'bestTime') return Math.max(saveData.bestTime || 0, elapsedTime || 0);
-            return saveData.stats[statKey] || 0;
-        }
-
-        function checkAchievementsLive() {
-            let hasUnclaimed = false;
-            ACHIEVEMENTS.forEach(ach => {
-                const cur = getStatProgress(ach.stat);
-                const claimed = saveData.claimedAch.includes(ach.id);
-                if (cur >= ach.target && !claimed) {
-                    hasUnclaimed = true;
-                    if (player && gameState === 'PLAYING' && !ach._notified) {
-                        ach._notified = true;
-                        sfx.playLevelUp();
-                        addFloatingText(player.x, player.y - 52, `🏆 ปลดล็อกภารกิจ: ${ach.name}!`, '#fde047', true);
-                    }
-                }
-            });
-            const badge = document.getElementById('ach-badge');
-            if (badge) {
-                if (hasUnclaimed) badge.classList.remove('hidden');
-                else badge.classList.add('hidden');
-            }
-        }
-
-        function renderAchievements() {
-            checkAchievementsLive();
-            const equippedObj = ACHIEVEMENTS.find(a => a.id === saveData.equippedTitle);
-            const titleDisp = document.getElementById('equipped-title-display');
-            const bonusDisp = document.getElementById('equipped-title-bonus');
-            if (titleDisp && bonusDisp) {
-                if (equippedObj) {
-                    const eqLoc = (currentLang === 'en' && EN_DATA.ach[equippedObj.id]) ? EN_DATA.ach[equippedObj.id] : equippedObj;
-                    titleDisp.textContent = `« ${eqLoc.title} »`;
-                    titleDisp.style.color = equippedObj.titleColor;
-                    bonusDisp.textContent = `${t('bonusPrefix')}${eqLoc.bonusText}`;
-                } else {
-                    titleDisp.textContent = t('noTitle');
-                    titleDisp.style.color = '#94a3b8';
-                    bonusDisp.textContent = `${t('bonusPrefix')}-`;
-                }
-            }
-
-            const grid = document.getElementById('achievements-grid');
-            if (!grid) return;
-            grid.innerHTML = '';
-            ACHIEVEMENTS.forEach(ach => {
-                const cur = Math.min(ach.target, Math.floor(getStatProgress(ach.stat)));
-                const pct = Math.min(100, (cur / ach.target) * 100);
-                const done = cur >= ach.target;
-                const claimed = saveData.claimedAch.includes(ach.id);
-                const equipped = saveData.equippedTitle === ach.id;
-                const aLoc = (currentLang === 'en' && EN_DATA.ach[ach.id]) ? EN_DATA.ach[ach.id] : ach;
-
-                const card = document.createElement('div');
-                card.className = `p-3.5 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    equipped ? 'bg-amber-950/50 border-amber-400' : done && !claimed ? 'bg-indigo-950/70 border-cyan-400 shadow-lg' : 'bg-slate-900/85 border-slate-800'
-                }`;
-                card.innerHTML = `
-                    <div class="space-y-1.5 flex-1">
-                        <div class="flex items-center gap-2">
-                            <span class="text-xl">${ach.icon}</span>
-                            <div>
-                                <div class="text-xs sm:text-sm font-extrabold text-white">${aLoc.name}</div>
-                                <div class="text-[11px] text-slate-400">${aLoc.desc}</div>
-                            </div>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2 text-[11px]">
-                            <span class="px-2 py-0.5 rounded-md bg-slate-800 font-bold" style="color:${ach.titleColor}">${currentLang === 'en' ? 'Title' : 'ฉายา'}: « ${aLoc.title} »</span>
-                            <span class="text-cyan-300 font-semibold">${aLoc.bonusText}</span>
-                        </div>
-                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-                            <div class="h-full bg-gradient-to-r from-amber-400 to-yellow-300" style="width:${pct}%"></div>
-                        </div>
-                        <div class="text-[10px] text-slate-400 font-bold">${t('progressPrefix')}${cur} / ${ach.target}</div>
-                    </div>
-                    <div class="flex sm:flex-col items-end justify-between gap-1.5">
-                        ${!claimed ? `
-                            <button class="ach-claim-btn px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
-                                done ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow' : 'bg-slate-800 text-slate-500'
-                            }">
-                                ${done ? `${t('claimPrefix')}${ach.reward} 🪙` : `🪙 ${ach.reward}`}
-                            </button>
-                        ` : `
-                            <button class="ach-equip-btn px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
-                                equipped ? 'bg-emerald-500/25 border border-emerald-400 text-emerald-300' : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                            }">
-                                ${equipped ? t('equippedBtn') : t('equipBtn')}
-                            </button>
-                        `}
-                    </div>
-                `;
-                const claimBtn = card.querySelector('.ach-claim-btn');
-                if (claimBtn && done && !claimed) {
-                    claimBtn.onclick = () => {
-                        saveData.claimedAch.push(ach.id);
-                        saveData.coins += ach.reward;
-                        saveData.stats.totalCoinsEarned = (saveData.stats.totalCoinsEarned || 0) + ach.reward;
-                        if (!saveData.equippedTitle) saveData.equippedTitle = ach.id;
-                        writeSave();
-                        sfx.playLevelUp();
-                        renderMenu();
-                    };
-                }
-                const equipBtn = card.querySelector('.ach-equip-btn');
-                if (equipBtn) {
-                    equipBtn.onclick = () => {
-                        saveData.equippedTitle = equipped ? null : ach.id;
-                        writeSave();
-                        sfx.playGem();
-                        renderAchievements();
-                    };
-                }
-                grid.appendChild(card);
-            });
-        }
-
-        // Tab Switching
-        function switchMenuTab(tab) {
-            const pPlay = document.getElementById('page-play');
-            const pAch = document.getElementById('page-achievements');
-            const pCoop = document.getElementById('page-coop');
-            const pShop = document.getElementById('page-shop');
-            const tPlay = document.getElementById('tab-play');
-            const tAch = document.getElementById('tab-achievements');
-            const tCoop = document.getElementById('tab-coop');
-            const tShop = document.getElementById('tab-shop');
-
-            const activeCls = 'py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow transition cursor-pointer';
-            const inactiveCls = 'py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-400 hover:text-white transition cursor-pointer';
-
-            pPlay.classList.add('hidden');
-            pAch.classList.add('hidden');
-            pCoop.classList.add('hidden');
-            pShop.classList.add('hidden');
-            tPlay.className = inactiveCls;
-            tAch.className = inactiveCls + ' flex items-center justify-center gap-1';
-            tCoop.className = inactiveCls + ' flex items-center justify-center gap-1';
-            tShop.className = inactiveCls;
-
-            if (tab === 'play') {
-                pPlay.classList.remove('hidden');
-                tPlay.className = activeCls;
-            } else if (tab === 'achievements') {
-                pAch.classList.remove('hidden');
-                tAch.className = activeCls + ' flex items-center justify-center gap-1';
-                renderAchievements();
-            } else if (tab === 'coop') {
-                pCoop.classList.remove('hidden');
-                tCoop.className = activeCls + ' flex items-center justify-center gap-1';
-            } else {
-                pShop.classList.remove('hidden');
-                tShop.className = activeCls;
-            }
-        }
-        document.getElementById('tab-play').onclick = () => switchMenuTab('play');
-        document.getElementById('tab-achievements').onclick = () => switchMenuTab('achievements');
-        document.getElementById('tab-coop').onclick = () => switchMenuTab('coop');
-        document.getElementById('tab-shop').onclick = () => switchMenuTab('shop');
-        document.getElementById('btn-go-maps').onclick = () => switchMenuTab('shop');
 
         // ==========================================
-        // 7. START GAME & ENTITY SPAWNING
+        // 6. GAMEPLAY STATE & ENTITIES
         // ==========================================
-        function startGame(fromCoopSignal = false) {
+        let gameState = 'MENU'; // 'MENU' | 'PLAYING' | 'LEVELUP' | 'PAUSED' | 'GAMEOVER'
+        let elapsedTime = 0;
+        let spawnTimer = 0;
+        let nextBossTime = 300; // First Stage Boss at 05:00
+        let player = null;
+        let enemies = [];
+        let projectiles = [];
+        let enemyProjectiles = [];
+        let gems = [];
+        let chests = [];
+        let hazardZones = [];
+        let particles = [];
+        let floatingTexts = [];
+
+        const keys = {};
+        const touchJoy = { active: false, startX: 0, startY: 0, dx: 0, dy: 0 };
+
+        window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+        window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+        canvas.addEventListener('touchstart', e => {
+            if (gameState !== 'PLAYING') return;
+            const t0 = e.touches[0];
+            touchJoy.active = true;
+            touchJoy.startX = t0.clientX;
+            touchJoy.startY = t0.clientY;
+            touchJoy.dx = 0;
+            touchJoy.dy = 0;
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', e => {
+            if (!touchJoy.active) return;
+            const t0 = e.touches[0];
+            const vx = t0.clientX - touchJoy.startX;
+            const vy = t0.clientY - touchJoy.startY;
+            const len = Math.hypot(vx, vy);
+            if (len > 8) {
+                touchJoy.dx = vx / len;
+                touchJoy.dy = vy / len;
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', () => {
+            touchJoy.active = false;
+            touchJoy.dx = 0;
+            touchJoy.dy = 0;
+        });
+
+        function addFloatingText(x, y, text, color = '#ffffff', big = false) {
+            floatingTexts.push({ x, y, text, color, big, life: 0.75, maxLife: 0.75 });
+        }
+
+        function startGame(fromHost = false) {
             sfx.init();
-            if (coop.connected && coop.role === 'host' && !fromCoopSignal) {
-                sendCoopMsg({ type: 'start_game', mapId: saveData.selectedMap });
+            const hero = getLocHero(HEROES.find(h => h.id === saveData.selectedHero) || HEROES[0]);
+            const mapData = getLocMap(MAPS.find(m => m.id === saveData.selectedMap) || MAPS[0]);
+            const eqTitle = getEquippedTitleObj();
+
+            let bonusHp = (saveData.permLevels.vitality || 0) * 25;
+            let bonusMight = 1 + (saveData.permLevels.might || 0) * 0.10;
+            let bonusHaste = 1 - (saveData.permLevels.haste || 0) * 0.06;
+            let bonusGreed = 1 + (saveData.permLevels.greed || 0) * 0.15;
+
+            if (eqTitle) {
+                if (eqTitle.bonusType === 'hp') bonusHp += eqTitle.bonusVal;
+                if (eqTitle.bonusType === 'might') bonusMight += eqTitle.bonusVal;
+                if (eqTitle.bonusType === 'haste') bonusHaste -= eqTitle.bonusVal;
+                if (eqTitle.bonusType === 'greed') bonusGreed += eqTitle.bonusVal;
             }
 
-            const hero = HEROES.find(h => h.id === saveData.selectedHero) || HEROES[0];
-            const mapData = MAPS.find(m => m.id === saveData.selectedMap) || MAPS[0];
-            const equippedTitleObj = ACHIEVEMENTS.find(a => a.id === saveData.equippedTitle);
-
-            const titleHpBonus = (equippedTitleObj && equippedTitleObj.bonusType === 'hp') ? equippedTitleObj.bonusVal : 0;
-            const titleDmgBonus = (equippedTitleObj && equippedTitleObj.bonusType === 'dmg') ? equippedTitleObj.bonusVal : 0;
-            const titleCdrBonus = (equippedTitleObj && equippedTitleObj.bonusType === 'cdr') ? equippedTitleObj.bonusVal : 0;
-            const titleCoinBonus = (equippedTitleObj && equippedTitleObj.bonusType === 'coin') ? equippedTitleObj.bonusVal : 0;
-
-            const baseHp = hero.hp + (saveData.perm.vitality || 0) * 25 + titleHpBonus;
-                player = {
-                x: coop.connected && coop.role === 'client' ? 50 : 0,
+            player = {
+                x: 0,
                 y: 0,
                 radius: 16,
-                hp: baseHp,
-                maxHp: baseHp,
+                hp: hero.hp + bonusHp,
+                maxHp: hero.hp + bonusHp,
                 speed: hero.speed,
                 level: 1,
-                xp: 0,
-                nextXp: 15,
+                exp: 0,
+                nextExp: 15,
+                kills: 0,
+                coinsEarned: 0,
                 invuln: 0,
                 walkAnim: 0,
                 facingX: 1,
-                facingY: 0,
                 outfit: hero.outfit,
-                titleText: equippedTitleObj ? equippedTitleObj.title : '',
-                titleColor: equippedTitleObj ? equippedTitleObj.titleColor : '#fde047',
-                mapData: mapData,
-                enemyScale: mapData.enemyScale,
-                bonusDmgMult: 1 + (saveData.perm.might || 0) * 0.1 + titleDmgBonus,
-                bonusCdrMult: Math.max(0.45, 1 - (saveData.perm.haste || 0) * 0.06 - titleCdrBonus),
-                bonusCoinMult: 1 + (saveData.perm.greed || 0) * 0.15 + titleCoinBonus + (mapData.enemyScale - 1),
+                mapData,
+                titleText: eqTitle ? getLocAch(eqTitle).title : '',
+                titleColor: eqTitle ? eqTitle.titleColor : '#fde047',
+                mightMult: bonusMight,
+                cdMult: Math.max(0.3, bonusHaste),
+                greedMult: bonusGreed * mapData.coinMult,
+                magnetRadius: 85,
+                armor: 0,
+                lifesteal: 0,
                 skills: { [hero.weapon]: 1 },
                 evolved: {},
                 mythic: {},
-                limitBreak: 0
+                cooldowns: {}
             };
 
             enemies = [];
             projectiles = [];
             enemyProjectiles = [];
-            hazardZones = [];
             gems = [];
             chests = [];
-            floatingTexts = [];
+            hazardZones = [];
             particles = [];
-
+            floatingTexts = [];
             elapsedTime = 0;
-            killCount = 0;
-            sessionCoins = 0;
-            spawnTimer = 0.5;
-            swarmTimer = 60;
-            chestSpawnTimer = 15;
-            boss5Spawned = false;
-            boss10Spawned = false;
-            weaponTimers = {};
+            spawnTimer = 0;
+            nextBossTime = 300;
 
             document.getElementById('menu-modal').classList.add('hidden');
             document.getElementById('gameover-modal').classList.add('hidden');
-            document.getElementById('pause-modal').classList.add('hidden');
             document.getElementById('boss-hud').classList.add('hidden');
             document.getElementById('hud').classList.remove('hidden');
 
             gameState = 'PLAYING';
             updateHUD();
+
+            if (!fromHost && coop.connected && coop.role === 'host' && coop.conn) {
+                coop.conn.send({ type: 'start', mapId: mapData.id });
+            }
         }
 
-        function addFloatingText(x, y, text, color = '#ffffff', big = false) {
-            floatingTexts.push({ x, y, text, color, life: big ? 1.6 : 0.75, maxLife: big ? 1.6 : 0.75, big });
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('boss-hud').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.remove('hidden');
+
+            const finalCoins = Math.floor(player.coinsEarned);
+            saveData.coins += finalCoins;
+            saveData.totalCoinsEarned = (saveData.totalCoinsEarned || 0) + finalCoins;
+            saveData.totalKills = (saveData.totalKills || 0) + player.kills;
+            if (elapsedTime > saveData.bestTime) saveData.bestTime = elapsedTime;
+            writeSave();
+
+            document.getElementById('go-time').textContent = formatTime(elapsedTime);
+            document.getElementById('go-kills').textContent = player.kills.toLocaleString();
+            document.getElementById('go-coins').textContent = `+${finalCoins.toLocaleString()} 🪙`;
         }
 
-        function spawnEnemy(forcedType = null) {
-            if (!player) return;
-            const angle = Math.random() * Math.PI * 2;
-            const dist = Math.max(canvas.width, canvas.height) * 0.65 + 80;
-            const x = player.x + Math.cos(angle) * dist;
-            const y = player.y + Math.sin(angle) * dist;
+        // ==========================================
+        // 7. UPGRADE & LEVEL UP SYSTEM
+        // ==========================================
+        function gainExp(amount) {
+            if (!player || gameState !== 'PLAYING') return;
+            player.exp += amount;
+            while (player.exp >= player.nextExp) {
+                player.exp -= player.nextExp;
+                player.level++;
+                player.nextExp = Math.floor(player.nextExp * 1.28 + 8);
+                sfx.playLevelUp();
+                openLevelUpModal();
+                break;
+            }
+        }
 
-            const timeScale = (1 + elapsedTime / 75) * player.enemyScale;
-            let type = forcedType;
-            if (!type) {
-                const r = Math.random();
-                if (elapsedTime >= 60 && r < 0.22) type = 'mage';
-                else if (elapsedTime >= 35 && r < 0.42) type = 'dasher';
-                else if (r < 0.55) type = 'tank';
-                else type = 'normal';
+        function openLevelUpModal() {
+            gameState = 'LEVELUP';
+            const modal = document.getElementById('levelup-modal');
+            const box = document.getElementById('upgrade-choices');
+            box.innerHTML = '';
+
+            const pool = [];
+
+            // 1. Check MYTHIC Fusions available
+            MYTHIC_FUSIONS.forEach(mf => {
+                if (!player.mythic[mf.id] && player.evolved[mf.req[0]] && player.evolved[mf.req[1]]) {
+                    pool.push({ kind: 'mythic', item: mf, priority: 10 });
+                }
+            });
+
+            // 2. Check Weapon Evolutions available (at Lv.5)
+            Object.keys(player.skills).forEach(skId => {
+                const sk = SKILLS[skId];
+                if (sk && sk.type === 'weapon' && player.skills[skId] >= sk.maxLv && !player.evolved[skId]) {
+                    pool.push({ kind: 'evolve', item: getLocSkill(sk), priority: 8 });
+                }
+            });
+
+            // 3. Normal Skill Upgrades / New Skills
+            Object.values(SKILLS).forEach(rawSk => {
+                const sk = getLocSkill(rawSk);
+                const curLv = player.skills[sk.id] || 0;
+                if (curLv < sk.maxLv) {
+                    pool.push({ kind: 'normal', item: sk, nextLv: curLv + 1, priority: curLv > 0 ? 4 : 2 });
+                }
+            });
+
+            // Weighted random pick 3 choices
+            const choices = [];
+            const tempPool = [...pool];
+            while (choices.length < 3 && tempPool.length > 0) {
+                tempPool.sort((a, b) => (b.priority + Math.random() * 6) - (a.priority + Math.random() * 6));
+                choices.push(tempPool.shift());
             }
 
-            if (type === 'stage_boss') {
-                const bossHp = Math.round(3800 * timeScale);
-                enemies.push({
-                    x, y,
-                    radius: 34,
-                    hp: bossHp,
-                    maxHp: bossHp,
-                    speed: 78,
-                    dmg: Math.round(24 * player.enemyScale),
-                    xp: 120,
-                    type: 'stage_boss',
-                    isStageBoss: true,
-                    bossName: player.mapData.bossName,
-                    shootTimer: 2.2,
-                    walkAnim: 0,
-                    hitFlash: 0
-                });
-                addFloatingText(player.x, player.y - 70, `⚠️ ${player.mapData.bossName} ปรากฏตัว!`, '#fb7185', true);
-                sfx.playHurt();
+            if (choices.length === 0) {
+                player.hp = Math.min(player.maxHp, player.hp + 40);
+                player.coinsEarned += 25;
+                gameState = 'PLAYING';
                 return;
             }
 
-            let hp = Math.round(26 * timeScale);
-            let speed = 82 + Math.min(55, elapsedTime * 0.15);
-            let radius = 15;
-            let dmg = Math.round(10 * player.enemyScale);
-            let xp = 4;
+            choices.forEach(ch => {
+                const card = document.createElement('div');
+                if (ch.kind === 'mythic') {
+                    card.className = 'card-hover p-4 rounded-2xl bg-gradient-to-b from-amber-900/70 to-purple-950/90 border-2 border-amber-400 cursor-pointer flex flex-col justify-between space-y-2';
+                    card.innerHTML = `
+                        <div>
+                            <div class="text-3xl mb-1">${ch.item.icon}</div>
+                            <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">🔱 MYTHIC FUSION</span>
+                            <h3 class="font-black text-base text-amber-300 mt-1">${ch.item.name}</h3>
+                            <p class="text-xs text-slate-200 mt-1">${ch.item.desc}</p>
+                        </div>
+                        <div class="text-[11px] font-bold text-amber-300 pt-2">${t('tapToPick')}</div>
+                    `;
+                } else if (ch.kind === 'evolve') {
+                    card.className = 'card-hover p-4 rounded-2xl bg-gradient-to-b from-cyan-950/90 to-indigo-950/90 border-2 border-cyan-400 cursor-pointer flex flex-col justify-between space-y-2';
+                    card.innerHTML = `
+                        <div>
+                            <div class="text-3xl mb-1">${ch.item.icon}</div>
+                            <span class="px-2 py-0.5 rounded bg-cyan-400 text-slate-950 text-[10px] font-black">🌟 EVOLUTION</span>
+                            <h3 class="font-black text-base text-cyan-300 mt-1">${ch.item.evoName}</h3>
+                            <p class="text-xs text-slate-200 mt-1">${ch.item.evoDesc}</p>
+                        </div>
+                        <div class="text-[11px] font-bold text-cyan-300 pt-2">${t('tapToPick')}</div>
+                    `;
+                } else {
+                    card.className = 'card-hover p-4 rounded-2xl bg-slate-900/95 border border-slate-700 cursor-pointer flex flex-col justify-between space-y-2';
+                    card.innerHTML = `
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-3xl">${ch.item.icon}</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 text-xs font-extrabold">Lv.${ch.nextLv}</span>
+                            </div>
+                            <h3 class="font-extrabold text-base text-white mt-2">${ch.item.name}</h3>
+                            <p class="text-xs text-slate-400 mt-1">${ch.item.desc}</p>
+                        </div>
+                        <div class="text-[11px] font-bold text-indigo-300 pt-2">${t('tapToPick')}</div>
+                    `;
+                }
 
-            if (type === 'tank') {
-                hp = Math.round(75 * timeScale);
-                speed = 56;
-                radius = 21;
-                dmg = Math.round(16 * player.enemyScale);
-                xp = 10;
-            } else if (type === 'dasher') {
-                hp = Math.round(18 * timeScale);
-                speed = 152;
-                radius = 13;
-                dmg = Math.round(9 * player.enemyScale);
-                xp = 5;
-            } else if (type === 'mage') {
-                hp = Math.round(36 * timeScale);
-                speed = 70;
-                radius = 16;
-                dmg = Math.round(12 * player.enemyScale);
-                xp = 8;
-            }
-
-            enemies.push({
-                x, y, radius, hp, maxHp: hp, speed, dmg, xp,
-                type, isStageBoss: false, shootTimer: 1.5 + Math.random(), walkAnim: Math.random() * 6, hitFlash: 0
+                card.onclick = () => {
+                    applyUpgradeChoice(ch);
+                    modal.classList.add('hidden');
+                    gameState = 'PLAYING';
+                    updateHUD();
+                };
+                box.appendChild(card);
             });
+
+            modal.classList.remove('hidden');
         }
 
-        function spawnSwarmWave() {
-            addFloatingText(player.x, player.y - 55, '🐺 ฝูงหมาป่าเงาบุกโจมตี!', '#f87171', true);
-            for (let i = 0; i < 12; i++) {
-                spawnEnemy('dasher');
+        function applyUpgradeChoice(ch) {
+            if (ch.kind === 'mythic') {
+                player.mythic[ch.item.id] = true;
+                saveData.totalMythics = (saveData.totalMythics || 0) + 1;
+                writeSave();
+            } else if (ch.kind === 'evolve') {
+                player.evolved[ch.item.id] = true;
+                saveData.totalEvolutions = (saveData.totalEvolutions || 0) + 1;
+                writeSave();
+            } else {
+                const id = ch.item.id;
+                player.skills[id] = (player.skills[id] || 0) + 1;
+                if (id === 'power_tome') player.mightMult += 0.15;
+                if (id === 'haste_scroll') player.cdMult = Math.max(0.25, player.cdMult * 0.90);
+                if (id === 'swift_boots') player.speed *= 1.12;
+                if (id === 'magnet_orb') player.magnetRadius *= 1.35;
+                if (id === 'vital_heart') {
+                    player.maxHp += 30;
+                    player.hp = Math.min(player.maxHp, player.hp + 45);
+                }
+                if (id === 'vampire_fang') player.lifesteal += 0.04;
+                if (id === 'greed_crown') player.greedMult += 0.20;
+                if (id === 'thorn_armor') player.armor += 2;
             }
         }
 
         // ==========================================
-        // 8. WEAPON & COMBAT SYSTEM
+        // 8. COMBAT & WEAPON FIRING
         // ==========================================
-        function getPlayerDamageMult() {
-            const tomeLv = player.skills.power_tome || 0;
-            return player.bonusDmgMult * (1 + tomeLv * 0.15 + player.limitBreak * 0.08);
-        }
-
-        function getPlayerCooldownMult() {
-            const hasteLv = player.skills.haste_scroll || 0;
-            return Math.max(0.28, player.bonusCdrMult * Math.pow(0.9, hasteLv));
-        }
-
-        function findNearestEnemy(x, y, maxRange = 900) {
+        function findNearestEnemy(x, y, maxRange = 650) {
             let best = null;
-            let bestDist = maxRange;
+            let bestD = maxRange;
             for (let i = 0; i < enemies.length; i++) {
-                const d = Math.hypot(enemies[i].x - x, enemies[i].y - y);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = enemies[i];
+                const e = enemies[i];
+                const d = Math.hypot(e.x - x, e.y - y);
+                if (d < bestD) {
+                    bestD = d;
+                    best = e;
                 }
             }
             return best;
         }
 
-        function damageEnemy(e, amount, color = '#ffffff') {
+        function damageEnemy(e, dmg, color = '#ffffff') {
             if (!e || e.hp <= 0) return;
-            const dmg = Math.max(1, Math.round(amount));
             e.hp -= dmg;
-            e.hitFlash = 0.1;
-            addFloatingText(e.x + (Math.random() - 0.5) * 14, e.y - e.radius, `-${dmg}`, color, false);
+            e.hitFlash = 0.08;
+            addFloatingText(e.x + (Math.random() - 0.5) * 14, e.y - e.radius, `-${Math.round(dmg)}`, color, dmg >= 80);
             if (e.hp <= 0) {
                 killEnemy(e);
             }
         }
 
         function killEnemy(e) {
-            const idx = enemies.indexOf(e);
-            if (idx !== -1) enemies.splice(idx, 1);
-            killCount++;
-            saveData.stats.totalKills = (saveData.stats.totalKills || 0) + 1;
+            if (e.dead) return;
+            e.dead = true;
+            player.kills++;
+
+            if (player.lifesteal > 0 && Math.random() < player.lifesteal) {
+                player.hp = Math.min(player.maxHp, player.hp + 4);
+                addFloatingText(player.x, player.y - 24, '+4', '#4ade80', false);
+            }
+
             if (e.isStageBoss) {
-                saveData.stats.totalBossKills = (saveData.stats.totalBossKills || 0) + 1;
+                saveData.bossesKilled = (saveData.bossesKilled || 0) + 1;
+                writeSave();
                 document.getElementById('boss-hud').classList.add('hidden');
-                // Boss drops big gold & XP
-                for (let c = 0; c < 10; c++) {
-                    gems.push({
-                        x: e.x + (Math.random() - 0.5) * 60,
-                        y: e.y + (Math.random() - 0.5) * 60,
-                        value: 8,
-                        isCoin: true
-                    });
+                chests.push({ x: e.x, y: e.y });
+                for (let c = 0; c < 12; c++) {
+                    gems.push({ x: e.x + (Math.random() - 0.5) * 60, y: e.y + (Math.random() - 0.5) * 60, isCoin: true, val: 15 });
                 }
+            } else {
+                const dropCoin = Math.random() < 0.22;
+                gems.push({
+                    x: e.x,
+                    y: e.y,
+                    isCoin: dropCoin,
+                    val: dropCoin ? Math.ceil((2 + Math.random() * 3) * player.greedMult) : Math.ceil((2 + elapsedTime / 90) * (1 + (player.skills.greed_crown || 0) * 0.15))
+                });
             }
-            checkAchievementsLive();
-
-            // Vampire Fang Heal
-            const vampLv = player.skills.vampire_fang || 0;
-            if (vampLv > 0 && Math.random() < 0.06 * vampLv) {
-                player.hp = Math.min(player.maxHp, player.hp + 3);
-            }
-
-            // Drop EXP Gem or Coin (Balanced drop rate for long-term progression)
-            const isCoin = Math.random() < (e.type === 'tank' ? 0.15 : 0.06);
-            gems.push({
-                x: e.x,
-                y: e.y,
-                value: isCoin ? Math.max(1, Math.round((e.type === 'tank' ? 2 : 1) * player.bonusCoinMult)) : e.xp,
-                isCoin
-            });
         }
 
         function updateWeapons(dt) {
-            const dmgMult = getPlayerDamageMult();
-            const cdrMult = getPlayerCooldownMult();
+            const dmgMult = player.mightMult;
+            const cdMult = player.cdMult;
 
-            // 1. Magic Missile
-            const mmLv = player.skills.magic_missile || 0;
-            if (mmLv > 0) {
-                const evo = !!player.evolved.magic_missile;
-                const mythic = !!player.mythic.mythic_cosmos;
-                weaponTimers.mm = (weaponTimers.mm || 0) - dt;
-                if (weaponTimers.mm <= 0) {
-                    const target = findNearestEnemy(player.x, player.y, 750);
-                    if (target) {
-                        weaponTimers.mm = (mythic ? 0.14 : evo ? 0.22 : Math.max(0.32, 0.85 - mmLv * 0.09)) * cdrMult;
-                        const count = mythic ? 4 : evo ? 3 : (mmLv >= 4 ? 2 : 1);
-                        const baseAng = Math.atan2(target.y - player.y, target.x - player.x);
-                        for (let i = 0; i < count; i++) {
-                            const spread = (i - (count - 1) / 2) * 0.14;
-                            const ang = baseAng + spread;
-                            projectiles.push({
-                                x: player.x, y: player.y,
-                                vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520,
-                                radius: mythic ? 10 : evo ? 8 : 6,
-                                dmg: (mythic ? 58 : evo ? 36 : 16 + mmLv * 6) * dmgMult,
-                                pierce: mythic ? 4 : evo ? 2 : 1,
-                                color: mythic ? '#f472b6' : evo ? '#c084fc' : '#38bdf8',
-                                life: 1.5, hitSet: new Set()
-                            });
-                        }
-                        sfx.playShoot();
-                    }
-                }
-            }
-
-            // 2. Fire Orb (Orbiting handled in collision + render)
+            // Orbiting Fire Orbs passive contact damage
             const foLv = player.skills.fire_orb || 0;
             if (foLv > 0) {
                 const evo = !!player.evolved.fire_orb;
@@ -1593,722 +1281,787 @@
                 const count = mythic ? 7 : evo ? 6 : Math.min(5, 1 + foLv);
                 const orbitDist = mythic ? 115 : evo ? 100 : 78;
                 const rotSpeed = mythic ? 4.8 : evo ? 4.0 : 2.8;
-                const orbDmg = (mythic ? 45 : evo ? 28 : 12 + foLv * 5) * dmgMult;
+                const orbDmg = (18 + foLv * 12) * dmgMult * (mythic ? 2.2 : evo ? 1.6 : 1) * dt * 4;
                 for (let o = 0; o < count; o++) {
                     const ang = elapsedTime * rotSpeed + (o * Math.PI * 2) / count;
                     const ox = player.x + Math.cos(ang) * orbitDist;
                     const oy = player.y + Math.sin(ang) * orbitDist;
-                    for (let i = enemies.length - 1; i >= 0; i--) {
-                        const e = enemies[i];
-                        if (Math.hypot(e.x - ox, e.y - oy) < e.radius + (evo ? 16 : 12)) {
-                            if (!e._orbHitCd || e._orbHitCd <= 0) {
-                                e._orbHitCd = 0.28;
-                                damageEnemy(e, orbDmg, mythic ? '#38bdf8' : '#fb923c');
-                            }
+                    enemies.forEach(e => {
+                        if (Math.hypot(e.x - ox, e.y - oy) < e.radius + 14) {
+                            damageEnemy(e, orbDmg, '#fb923c');
                         }
-                    }
-                }
-            }
-
-            // 3. Lightning
-            const ltLv = player.skills.lightning || 0;
-            if (ltLv > 0) {
-                const evo = !!player.evolved.lightning;
-                const mythic = !!player.mythic.mythic_tempest;
-                weaponTimers.lt = (weaponTimers.lt || 0) - dt;
-                if (weaponTimers.lt <= 0 && enemies.length > 0) {
-                    weaponTimers.lt = (mythic ? 0.55 : evo ? 0.8 : Math.max(0.9, 2.0 - ltLv * 0.18)) * cdrMult;
-                    const strikes = mythic ? 5 : evo ? 4 : Math.min(3, 1 + Math.floor(ltLv / 2));
-                    for (let s = 0; s < strikes; s++) {
-                        const target = enemies[Math.floor(Math.random() * enemies.length)];
-                        if (target) {
-                            const dmg = (mythic ? 85 : evo ? 55 : 24 + ltLv * 9) * dmgMult;
-                            damageEnemy(target, dmg, '#fde047');
-                            particles.push({ type: 'bolt', x: target.x, y: target.y, life: 0.22, color: mythic ? '#38bdf8' : '#facc15' });
-                        }
-                    }
-                }
-            }
-
-            // 4. Chakram
-            const ckLv = player.skills.chakram || 0;
-            if (ckLv > 0) {
-                const evo = !!player.evolved.chakram;
-                const mythic = !!player.mythic.mythic_reaper;
-                weaponTimers.ck = (weaponTimers.ck || 0) - dt;
-                if (weaponTimers.ck <= 0) {
-                    weaponTimers.ck = (mythic ? 0.65 : evo ? 0.9 : Math.max(0.8, 1.7 - ckLv * 0.15)) * cdrMult;
-                    const count = mythic ? 8 : evo ? 6 : Math.min(4, 1 + Math.floor(ckLv / 2));
-                    const baseAng = Math.atan2(player.facingY, player.facingX);
-                    for (let i = 0; i < count; i++) {
-                        const ang = baseAng + (i * Math.PI * 2) / count;
-                        projectiles.push({
-                            x: player.x, y: player.y,
-                            vx: Math.cos(ang) * 410, vy: Math.sin(ang) * 410,
-                            radius: mythic ? 16 : evo ? 13 : 10,
-                            dmg: (mythic ? 65 : evo ? 40 : 18 + ckLv * 7) * dmgMult,
-                            pierce: 99,
-                            color: mythic ? '#f43f5e' : '#a855f7',
-                            life: 1.4, hitSet: new Set()
-                        });
-                    }
-                }
-            }
-
-            // 5. Holy Aura
-            const haLv = player.skills.holy_aura || 0;
-            if (haLv > 0) {
-                const evo = !!player.evolved.holy_aura;
-                const mythic = !!player.mythic.mythic_divine;
-                const auraRadius = (mythic ? 175 : evo ? 145 : 75 + haLv * 12);
-                weaponTimers.ha = (weaponTimers.ha || 0) - dt;
-                if (weaponTimers.ha <= 0) {
-                    weaponTimers.ha = 0.45 * cdrMult;
-                    const dmg = (mythic ? 42 : evo ? 26 : 9 + haLv * 4) * dmgMult;
-                    for (let i = enemies.length - 1; i >= 0; i--) {
-                        const e = enemies[i];
-                        if (Math.hypot(e.x - player.x, e.y - player.y) <= auraRadius + e.radius) {
-                            damageEnemy(e, dmg, '#fef08a');
-                        }
-                    }
-                }
-            }
-
-            // 6. Meteor & Star Fall
-            const mtLv = (player.skills.meteor || 0) + (player.skills.star_fall || 0);
-            if (mtLv > 0) {
-                const evo = !!player.evolved.meteor;
-                weaponTimers.mt = (weaponTimers.mt || 0) - dt;
-                if (weaponTimers.mt <= 0 && enemies.length > 0) {
-                    weaponTimers.mt = (evo ? 0.65 : Math.max(0.85, 2.2 - mtLv * 0.14)) * cdrMult;
-                    const target = enemies[Math.floor(Math.random() * enemies.length)];
-                    if (target) {
-                        const blastR = evo ? 125 : 85;
-                        const dmg = (evo ? 75 : 32 + mtLv * 9) * dmgMult;
-                        particles.push({ type: 'ring', x: target.x, y: target.y, radius: blastR, life: 0.35, color: '#fb923c' });
-                        for (let i = enemies.length - 1; i >= 0; i--) {
-                            if (Math.hypot(enemies[i].x - target.x, enemies[i].y - target.y) <= blastR + enemies[i].radius) {
-                                damageEnemy(enemies[i], dmg, '#fb923c');
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 7. Frost Nova
-            const fnLv = player.skills.frost_nova || 0;
-            if (fnLv > 0) {
-                const evo = !!player.evolved.frost_nova;
-                weaponTimers.fn = (weaponTimers.fn || 0) - dt;
-                if (weaponTimers.fn <= 0) {
-                    weaponTimers.fn = (evo ? 1.4 : 2.6) * cdrMult;
-                    const r = evo ? 210 : 135 + fnLv * 12;
-                    const dmg = (evo ? 48 : 20 + fnLv * 7) * dmgMult;
-                    particles.push({ type: 'ring', x: player.x, y: player.y, radius: r, life: 0.35, color: '#38bdf8' });
-                    for (let i = enemies.length - 1; i >= 0; i--) {
-                        if (Math.hypot(enemies[i].x - player.x, enemies[i].y - player.y) <= r) {
-                            enemies[i].slowTimer = 2.0;
-                            damageEnemy(enemies[i], dmg, '#7dd3fc');
-                        }
-                    }
-                }
-            }
-
-            // 8. Poison Flask
-            const pfLv = player.skills.poison_flask || 0;
-            if (pfLv > 0) {
-                const evo = !!player.evolved.poison_flask;
-                weaponTimers.pf = (weaponTimers.pf || 0) - dt;
-                if (weaponTimers.pf <= 0) {
-                    weaponTimers.pf = (evo ? 1.3 : 2.3) * cdrMult;
-                    const target = findNearestEnemy(player.x, player.y, 450) || { x: player.x + (Math.random() - 0.5) * 200, y: player.y + (Math.random() - 0.5) * 200 };
-                    hazardZones.push({
-                        x: target.x, y: target.y,
-                        radius: evo ? 115 : 65 + pfLv * 8,
-                        dmg: (evo ? 24 : 10 + pfLv * 4) * dmgMult,
-                        life: evo ? 4.5 : 3.0,
-                        tick: 0
                     });
                 }
             }
 
-            // 9. Wind Blade / Blood Scythe / Arcane Beam / Spirit Wolf (Combined Rapid Multi-Arc)
-            const extraLv = (player.skills.wind_blade || 0) + (player.skills.blood_scythe || 0) + (player.skills.arcane_beam || 0) + (player.skills.spirit_wolf || 0);
-            if (extraLv > 0) {
-                weaponTimers.ex = (weaponTimers.ex || 0) - dt;
-                if (weaponTimers.ex <= 0) {
-                    weaponTimers.ex = Math.max(0.45, 1.4 - extraLv * 0.08) * cdrMult;
-                    const target = findNearestEnemy(player.x, player.y, 650);
-                    if (target) {
-                        const ang = Math.atan2(target.y - player.y, target.x - player.x);
-                        projectiles.push({
-                            x: player.x, y: player.y,
-                            vx: Math.cos(ang) * 580, vy: Math.sin(ang) * 580,
-                            radius: 12,
-                            dmg: (22 + extraLv * 7) * dmgMult,
-                            pierce: 5,
-                            color: '#34d399',
-                            life: 1.1, hitSet: new Set()
-                        });
-                    }
+            // Holy Aura periodic tick
+            const haLv = player.skills.holy_aura || 0;
+            if (haLv > 0) {
+                player.cooldowns.holy_aura = (player.cooldowns.holy_aura || 0) - dt;
+                if (player.cooldowns.holy_aura <= 0) {
+                    player.cooldowns.holy_aura = 0.45 * cdMult;
+                    const evo = !!player.evolved.holy_aura;
+                    const mythic = !!player.mythic.mythic_divine;
+                    const r = mythic ? 175 : evo ? 145 : 75 + haLv * 12;
+                    const dmg = (10 + haLv * 7) * dmgMult * (mythic ? 2.4 : evo ? 1.7 : 1);
+                    enemies.forEach(e => {
+                        if (Math.hypot(e.x - player.x, e.y - player.y) <= r + e.radius) {
+                            damageEnemy(e, dmg, '#fde047');
+                        }
+                    });
                 }
             }
+
+            // Projectile / Burst Weapons
+            const fireWeapon = (id, baseCd, fn) => {
+                const lv = player.skills[id] || 0;
+                if (lv <= 0) return;
+                player.cooldowns[id] = (player.cooldowns[id] || 0) - dt;
+                if (player.cooldowns[id] <= 0) {
+                    player.cooldowns[id] = baseCd * cdMult;
+                    fn(lv, !!player.evolved[id]);
+                }
+            };
+
+            fireWeapon('magic_missile', 0.68, (lv, evo) => {
+                const target = findNearestEnemy(player.x, player.y, 700);
+                if (!target) return;
+                const mythic = !!player.mythic.mythic_eclipse;
+                const count = mythic ? 6 : evo ? 5 : Math.min(4, 1 + Math.floor(lv / 2));
+                const baseAng = Math.atan2(target.y - player.y, target.x - player.x);
+                for (let i = 0; i < count; i++) {
+                    const spread = (i - (count - 1) / 2) * 0.14;
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(baseAng + spread) * 520,
+                        vy: Math.sin(baseAng + spread) * 520,
+                        radius: mythic ? 9 : evo ? 7 : 5,
+                        dmg: (22 + lv * 11) * dmgMult * (mythic ? 2.2 : evo ? 1.5 : 1),
+                        pierce: mythic ? 5 : evo ? 3 : 1,
+                        life: 1.5,
+                        color: mythic ? '#fbbf24' : '#38bdf8'
+                    });
+                }
+                sfx.playShoot();
+            });
+
+            fireWeapon('lightning', 1.35, (lv, evo) => {
+                if (enemies.length === 0) return;
+                const mythic = !!player.mythic.mythic_tempest;
+                const strikes = mythic ? 6 : evo ? 5 : 1 + Math.floor(lv / 2);
+                for (let s = 0; s < strikes; s++) {
+                    const target = enemies[Math.floor(Math.random() * enemies.length)];
+                    if (!target) continue;
+                    particles.push({ type: 'bolt', x: target.x, y: target.y, color: mythic ? '#67e8f9' : '#facc15', life: 0.22 });
+                    particles.push({ type: 'ring', x: target.x, y: target.y, radius: evo ? 85 : 55, color: '#fde047', life: 0.25 });
+                    const dmg = (36 + lv * 18) * dmgMult * (mythic ? 2.3 : evo ? 1.6 : 1);
+                    enemies.forEach(e => {
+                        if (Math.hypot(e.x - target.x, e.y - target.y) <= (evo ? 85 : 55) + e.radius) {
+                            damageEnemy(e, dmg, '#fde047');
+                            if (mythic) e.slowTimer = 2.0;
+                        }
+                    });
+                }
+            });
+
+            fireWeapon('chakram', 1.05, (lv, evo) => {
+                const mythic = !!player.mythic.mythic_reaper;
+                const count = mythic ? 5 : evo ? 4 : Math.min(3, 1 + Math.floor(lv / 2));
+                const baseAng = elapsedTime * 2.1;
+                for (let i = 0; i < count; i++) {
+                    const ang = baseAng + (i * Math.PI * 2) / count;
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(ang) * 410,
+                        vy: Math.sin(ang) * 410,
+                        radius: evo ? 11 : 8,
+                        dmg: (26 + lv * 14) * dmgMult * (mythic ? 2.2 : evo ? 1.6 : 1),
+                        pierce: 99,
+                        life: 2.0,
+                        color: mythic ? '#f43f5e' : '#c084fc'
+                    });
+                }
+            });
+
+            fireWeapon('frost_nova', 2.0, (lv, evo) => {
+                const mythic = !!player.mythic.mythic_tempest;
+                const r = mythic ? 240 : evo ? 190 : 120 + lv * 15;
+                particles.push({ type: 'ring', x: player.x, y: player.y, radius: r, color: '#67e8f9', life: 0.35 });
+                const dmg = (24 + lv * 12) * dmgMult * (evo ? 1.6 : 1);
+                enemies.forEach(e => {
+                    if (Math.hypot(e.x - player.x, e.y - player.y) <= r + e.radius) {
+                        damageEnemy(e, dmg, '#67e8f9');
+                        e.slowTimer = evo ? 3.5 : 2.0;
+                    }
+                });
+            });
+
+            fireWeapon('poison_flask', 1.8, (lv, evo) => {
+                const target = findNearestEnemy(player.x, player.y, 450) || { x: player.x + (Math.random() - 0.5) * 200, y: player.y + (Math.random() - 0.5) * 200 };
+                hazardZones.push({
+                    x: target.x, y: target.y,
+                    radius: evo ? 95 : 60 + lv * 6,
+                    dmg: (16 + lv * 9) * dmgMult * (evo ? 1.7 : 1),
+                    life: evo ? 4.5 : 3.0,
+                    tick: 0
+                });
+            });
+
+            fireWeapon('meteor', 2.1, (lv, evo) => {
+                const mythic = !!player.mythic.mythic_divine;
+                const count = mythic ? 5 : evo ? 4 : 1 + Math.floor(lv / 2);
+                for (let i = 0; i < count; i++) {
+                    const tx = player.x + (Math.random() - 0.5) * 460;
+                    const ty = player.y + (Math.random() - 0.5) * 360;
+                    const r = evo ? 105 : 75;
+                    particles.push({ type: 'ring', x: tx, y: ty, radius: r, color: '#fb923c', life: 0.35 });
+                    const dmg = (55 + lv * 26) * dmgMult * (mythic ? 2.5 : evo ? 1.7 : 1);
+                    enemies.forEach(e => {
+                        if (Math.hypot(e.x - tx, e.y - ty) <= r + e.radius) {
+                            damageEnemy(e, dmg, '#fb923c');
+                        }
+                    });
+                }
+            });
+
+            fireWeapon('wind_blade', 0.85, (lv, evo) => {
+                const count = evo ? 6 : 2 + Math.floor(lv / 2);
+                for (let i = 0; i < count; i++) {
+                    const ang = (i * Math.PI * 2) / count + elapsedTime;
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(ang) * 560, vy: Math.sin(ang) * 560,
+                        radius: 7, dmg: (20 + lv * 10) * dmgMult, pierce: 4, life: 1.1, color: '#6ee7b7'
+                    });
+                }
+            });
+
+            fireWeapon('blood_scythe', 1.15, (lv, evo) => {
+                const mythic = !!player.mythic.mythic_reaper;
+                const r = mythic ? 130 : evo ? 105 : 75;
+                particles.push({ type: 'ring', x: player.x, y: player.y, radius: r, color: '#f43f5e', life: 0.2 });
+                const dmg = (34 + lv * 16) * dmgMult * (mythic ? 2.2 : evo ? 1.6 : 1);
+                enemies.forEach(e => {
+                    if (Math.hypot(e.x - player.x, e.y - player.y) <= r + e.radius) {
+                        damageEnemy(e, dmg, '#fb7185');
+                    }
+                });
+            });
+
+            fireWeapon('arcane_beam', 1.5, (lv, evo) => {
+                const target = findNearestEnemy(player.x, player.y, 600);
+                if (!target) return;
+                const ang = Math.atan2(target.y - player.y, target.x - player.x);
+                const dirs = evo ? [ang - 0.25, ang, ang + 0.25] : [ang];
+                dirs.forEach(a => {
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(a) * 780, vy: Math.sin(a) * 780,
+                        radius: 8, dmg: (32 + lv * 16) * dmgMult, pierce: 12, life: 0.9, color: '#e879f9'
+                    });
+                });
+            });
+
+            fireWeapon('star_fall', 0.65, (lv, evo) => {
+                const count = evo ? 4 : 2;
+                for (let i = 0; i < count; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(ang) * 460, vy: Math.sin(ang) * 460,
+                        radius: 6, dmg: (18 + lv * 9) * dmgMult, pierce: 2, life: 1.3, color: '#fef08a'
+                    });
+                }
+            });
+
+            fireWeapon('spirit_wolf', 1.4, (lv, evo) => {
+                const mythic = !!player.mythic.mythic_plague;
+                const count = mythic ? 5 : evo ? 4 : 1 + Math.floor(lv / 2);
+                for (let i = 0; i < count; i++) {
+                    const target = enemies[Math.floor(Math.random() * enemies.length)];
+                    if (!target) continue;
+                    const ang = Math.atan2(target.y - player.y, target.x - player.x);
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(ang) * 490, vy: Math.sin(ang) * 490,
+                        radius: 10, dmg: (35 + lv * 17) * dmgMult * (mythic ? 2.2 : 1), pierce: 5, life: 1.5, color: '#2dd4bf'
+                    });
+                }
+            });
         }
 
         // ==========================================
-        // 9. MAIN UPDATE LOOP
+        // 9. SPAWNING & MAIN UPDATE LOOP
         // ==========================================
+        function spawnEnemyWave() {
+            const diff = player.mapData.diffMult * (1 + elapsedTime / 140);
+            const ang = Math.random() * Math.PI * 2;
+            const dist = Math.max(canvas.width, canvas.height) * 0.62 + 60;
+            const ex = player.x + Math.cos(ang) * dist;
+            const ey = player.y + Math.sin(ang) * dist;
+
+            const roll = Math.random();
+            let type = 'slime';
+            let radius = 16;
+            let hp = 26 * diff;
+            let speed = 78;
+            let dmg = 10 * diff;
+
+            if (elapsedTime > 30 && roll < 0.25) {
+                type = 'dasher';
+                radius = 16;
+                hp = 22 * diff;
+                speed = 132;
+                dmg = 12 * diff;
+            } else if (elapsedTime > 60 && roll < 0.42) {
+                type = 'tank';
+                radius = 22;
+                hp = 85 * diff;
+                speed = 54;
+                dmg = 18 * diff;
+            } else if (elapsedTime > 90 && roll < 0.56) {
+                type = 'mage';
+                radius = 17;
+                hp = 38 * diff;
+                speed = 68;
+                dmg = 14 * diff;
+            }
+
+            enemies.push({ x: ex, y: ey, type, radius, hp, maxHp: hp, speed, dmg, walkAnim: Math.random() * 6, shootCd: 2.5, slowTimer: 0, hitFlash: 0, dead: false });
+        }
+
+        function spawnStageBoss() {
+            const diff = player.mapData.diffMult * (1 + elapsedTime / 120);
+            const ang = Math.random() * Math.PI * 2;
+            const dist = 420;
+            const bossHp = Math.round(2800 * diff);
+            const boss = {
+                x: player.x + Math.cos(ang) * dist,
+                y: player.y + Math.sin(ang) * dist,
+                type: 'boss',
+                isStageBoss: true,
+                radius: 44,
+                hp: bossHp,
+                maxHp: bossHp,
+                speed: 66,
+                dmg: 26 * diff,
+                walkAnim: 0,
+                shootCd: 1.8,
+                slowTimer: 0,
+                hitFlash: 0,
+                dead: false
+            };
+            enemies.push(boss);
+            document.getElementById('boss-hud').classList.remove('hidden');
+            document.getElementById('boss-hud-name').textContent = player.mapData.bossName;
+            document.getElementById('boss-hud-hp').textContent = `${bossHp.toLocaleString()} / ${bossHp.toLocaleString()}`;
+            document.getElementById('boss-hud-fill').style.width = '100%';
+        }
+
         function update(dt) {
             if (gameState !== 'PLAYING' || !player) return;
 
             elapsedTime += dt;
-
-            // Stage Boss Spawns at 05:00 (300s) and 10:00 (600s)
-            if (elapsedTime >= 300 && !boss5Spawned) {
-                boss5Spawned = true;
-                spawnEnemy('stage_boss');
-            }
-            if (elapsedTime >= 600 && !boss10Spawned) {
-                boss10Spawned = true;
-                spawnEnemy('stage_boss');
-            }
-
-            // Swarm Wave every 60s
-            swarmTimer -= dt;
-            if (swarmTimer <= 0) {
-                swarmTimer = 60;
-                spawnSwarmWave();
-            }
-
-            // Treasure Chests
-            chestSpawnTimer -= dt;
-            if (chestSpawnTimer <= 0) {
-                chestSpawnTimer = 35;
-                const ang = Math.random() * Math.PI * 2;
-                chests.push({
-                    x: player.x + Math.cos(ang) * 320,
-                    y: player.y + Math.sin(ang) * 320,
-                    radius: 18
-                });
-            }
-
-            // 1. Player Movement
-            let mx = 0, my = 0;
-            if (keys['KeyW'] || keys['ArrowUp'] || keys['w']) my -= 1;
-            if (keys['KeyS'] || keys['ArrowDown'] || keys['s']) my += 1;
-            if (keys['KeyA'] || keys['ArrowLeft'] || keys['a']) mx -= 1;
-            if (keys['KeyD'] || keys['ArrowRight'] || keys['d']) mx += 1;
-
-            if (mx !== 0 || my !== 0) {
-                const len = Math.hypot(mx, my);
-                mx /= len; my /= len;
-            } else if (pointerActive && (pointerVec.x !== 0 || pointerVec.y !== 0)) {
-                mx = pointerVec.x;
-                my = pointerVec.y;
-            }
-
-            const bootsLv = player.skills.swift_boots || 0;
-            const moveSpeed = player.speed * (1 + bootsLv * 0.12);
-            if (mx !== 0 || my !== 0) {
-                player.x += mx * moveSpeed * dt;
-                player.y += my * moveSpeed * dt;
-                player.facingX = mx;
-                player.facingY = my;
-                player.walkAnim += dt * 10;
-            }
-
             if (player.invuln > 0) player.invuln -= dt;
 
-            // 2. Host Spawns & Controls Enemies
-            if (coop.role !== 'client') {
-                spawnTimer -= dt;
-                if (spawnTimer <= 0) {
-                    const rate = Math.max(0.22, 1.15 - elapsedTime / 260);
-                    spawnTimer = rate;
-                    const batch = elapsedTime > 180 ? 3 : elapsedTime > 75 ? 2 : 1;
-                    for (let b = 0; b < batch; b++) spawnEnemy();
-                }
-
-                let activeBoss = null;
-                for (let i = enemies.length - 1; i >= 0; i--) {
-                    const e = enemies[i];
-                    if (e._orbHitCd > 0) e._orbHitCd -= dt;
-                    if (e.hitFlash > 0) e.hitFlash -= dt;
-                    if (e.slowTimer > 0) e.slowTimer -= dt;
-
-                    // Target closest player (Host or Co-op Partner)
-                    let tx = player.x, ty = player.y;
-                    if (coop.connected && coop.partner) {
-                        const d1 = Math.hypot(player.x - e.x, player.y - e.y);
-                        const d2 = Math.hypot(coop.partner.x - e.x, coop.partner.y - e.y);
-                        if (d2 < d1) { tx = coop.partner.x; ty = coop.partner.y; }
-                    }
-
-                    const dx = tx - e.x;
-                    const dy = ty - e.y;
-                    const dist = Math.hypot(dx, dy) || 1;
-                    const spd = e.speed * (e.slowTimer > 0 ? 0.5 : 1);
-
-                    // Ranged Mage stops at 320px and shoots purple magic orbs
-                    if (e.type === 'mage') {
-                        if (dist > 320) {
-                            e.x += (dx / dist) * spd * dt;
-                            e.y += (dy / dist) * spd * dt;
-                            e.walkAnim += dt * 7;
-                        }
-                        e.shootTimer -= dt;
-                        if (e.shootTimer <= 0 && dist < 560) {
-                            e.shootTimer = 2.6;
-                            enemyProjectiles.push({
-                                x: e.x, y: e.y,
-                                vx: (dx / dist) * 235,
-                                vy: (dy / dist) * 235,
-                                radius: 7,
-                                dmg: e.dmg,
-                                life: 3.0
-                            });
-                        }
-                    } else {
-                        e.x += (dx / dist) * spd * dt;
-                        e.y += (dy / dist) * spd * dt;
-                        e.walkAnim += dt * (e.type === 'dasher' ? 13 : 7);
-                    }
-
-                    // Stage Boss 8-Way Radial Volley
-                    if (e.isStageBoss) {
-                        activeBoss = e;
-                        e.shootTimer -= dt;
-                        if (e.shootTimer <= 0) {
-                            e.shootTimer = 3.2;
-                            for (let k = 0; k < 8; k++) {
-                                const a = (k * Math.PI * 2) / 8 + elapsedTime;
-                                enemyProjectiles.push({
-                                    x: e.x, y: e.y,
-                                    vx: Math.cos(a) * 210,
-                                    vy: Math.sin(a) * 210,
-                                    radius: 8,
-                                    dmg: Math.round(e.dmg * 0.8),
-                                    life: 3.2
-                                });
-                            }
-                        }
-                    }
-
-                    // Contact damage to Player
-                    const pDist = Math.hypot(player.x - e.x, player.y - e.y);
-                    if (pDist < player.radius + e.radius - 2) {
-                        hurtPlayer(e.dmg, e);
-                    }
-                }
-
-                // Update Boss HUD
-                const bossHud = document.getElementById('boss-hud');
-                if (activeBoss) {
-                    bossHud.classList.remove('hidden');
-                    document.getElementById('boss-hud-name').textContent = activeBoss.bossName;
-                    document.getElementById('boss-hud-hp').textContent = `${Math.max(0, activeBoss.hp)} / ${activeBoss.maxHp}`;
-                    document.getElementById('boss-hud-fill').style.width = `${Math.max(0, (activeBoss.hp / activeBoss.maxHp) * 100)}%`;
-                } else {
-                    bossHud.classList.add('hidden');
-                }
+            // Player Movement
+            let mx = 0, my = 0;
+            if (keys['w'] || keys['arrowup']) my -= 1;
+            if (keys['s'] || keys['arrowdown']) my += 1;
+            if (keys['a'] || keys['arrowleft']) mx -= 1;
+            if (keys['d'] || keys['arrowright']) mx += 1;
+            if (touchJoy.active) {
+                mx = touchJoy.dx;
+                my = touchJoy.dy;
             }
 
-            // 3. Weapons & Projectiles
+            const mLen = Math.hypot(mx, my);
+            if (mLen > 0) {
+                mx /= mLen;
+                my /= mLen;
+                player.x += mx * player.speed * dt;
+                player.y += my * player.speed * dt;
+                player.walkAnim += dt * 12;
+                if (Math.abs(mx) > 0.1) player.facingX = mx;
+            }
+
+            // Spawn Enemies & Stage Boss
+            spawnTimer -= dt;
+            const spawnRate = Math.max(0.16, 0.72 - elapsedTime / 600);
+            if (spawnTimer <= 0 && enemies.length < 180) {
+                spawnTimer = spawnRate;
+                spawnEnemyWave();
+            }
+            if (elapsedTime >= nextBossTime) {
+                nextBossTime += 300;
+                spawnStageBoss();
+            }
+
+            // Update Weapons
             updateWeapons(dt);
 
+            // Update Hazard Zones
+            for (let i = hazardZones.length - 1; i >= 0; i--) {
+                const hz = hazardZones[i];
+                hz.life -= dt;
+                hz.tick -= dt;
+                if (hz.tick <= 0) {
+                    hz.tick = 0.4;
+                    enemies.forEach(e => {
+                        if (Math.hypot(e.x - hz.x, e.y - hz.y) <= hz.radius + e.radius) {
+                            damageEnemy(e, hz.dmg, '#4ade80');
+                        }
+                    });
+                }
+                if (hz.life <= 0) hazardZones.splice(i, 1);
+            }
+
+            // Update Projectiles
             for (let i = projectiles.length - 1; i >= 0; i--) {
                 const p = projectiles[i];
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.life -= dt;
-                if (p.life <= 0) {
-                    projectiles.splice(i, 1);
-                    continue;
-                }
-                for (let j = enemies.length - 1; j >= 0; j--) {
+                for (let j = 0; j < enemies.length; j++) {
                     const e = enemies[j];
-                    if (!p.hitSet.has(e) && Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.radius) {
-                        p.hitSet.add(e);
+                    if (Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.radius) {
                         damageEnemy(e, p.dmg, p.color);
                         p.pierce--;
                         if (p.pierce <= 0) {
-                            projectiles.splice(i, 1);
+                            p.life = 0;
                             break;
                         }
                     }
                 }
+                if (p.life <= 0) projectiles.splice(i, 1);
             }
 
-            // 4. Enemy Projectiles
+            // Update Enemy Projectiles
             for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
                 const ep = enemyProjectiles[i];
                 ep.x += ep.vx * dt;
                 ep.y += ep.vy * dt;
                 ep.life -= dt;
-                if (ep.life <= 0) {
-                    enemyProjectiles.splice(i, 1);
-                    continue;
+                if (Math.hypot(ep.x - player.x, ep.y - player.y) < player.radius + ep.radius) {
+                    if (player.invuln <= 0) {
+                        const taken = Math.max(2, ep.dmg - player.armor);
+                        player.hp -= taken;
+                        player.invuln = 0.45;
+                        sfx.playHit();
+                    }
+                    ep.life = 0;
                 }
-                if (Math.hypot(player.x - ep.x, player.y - ep.y) < player.radius + ep.radius) {
-                    hurtPlayer(ep.dmg, null);
-                    enemyProjectiles.splice(i, 1);
-                }
+                if (ep.life <= 0) enemyProjectiles.splice(i, 1);
             }
 
-            // 5. Poison Hazard Zones
-            for (let i = hazardZones.length - 1; i >= 0; i--) {
-                const hz = hazardZones[i];
-                hz.life -= dt;
-                hz.tick -= dt;
-                if (hz.life <= 0) {
-                    hazardZones.splice(i, 1);
+            // Update Enemies
+            let activeBoss = null;
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                if (e.dead) {
+                    enemies.splice(i, 1);
                     continue;
                 }
-                if (hz.tick <= 0) {
-                    hz.tick = 0.4;
-                    for (let j = enemies.length - 1; j >= 0; j--) {
-                        if (Math.hypot(enemies[j].x - hz.x, enemies[j].y - hz.y) <= hz.radius + enemies[j].radius) {
-                            damageEnemy(enemies[j], hz.dmg, '#4ade80');
+                if (e.isStageBoss) activeBoss = e;
+                if (e.hitFlash > 0) e.hitFlash -= dt;
+                if (e.slowTimer > 0) e.slowTimer -= dt;
+
+                const spd = e.slowTimer > 0 ? e.speed * 0.45 : e.speed;
+                const ang = Math.atan2(player.y - e.y, player.x - e.x);
+                e.x += Math.cos(ang) * spd * dt;
+                e.y += Math.sin(ang) * spd * dt;
+                e.walkAnim += dt * 8;
+
+                // Ranged Attack for Mage / Boss
+                if (e.type === 'mage' || e.isStageBoss) {
+                    e.shootCd -= dt;
+                    if (e.shootCd <= 0) {
+                        e.shootCd = e.isStageBoss ? 1.6 : 2.8;
+                        const shots = e.isStageBoss ? 3 : 1;
+                        for (let s = 0; s < shots; s++) {
+                            const spread = (s - (shots - 1) / 2) * 0.25;
+                            enemyProjectiles.push({
+                                x: e.x, y: e.y,
+                                vx: Math.cos(ang + spread) * 240,
+                                vy: Math.sin(ang + spread) * 240,
+                                radius: 6, dmg: e.dmg * 0.8, life: 3.0
+                            });
                         }
                     }
                 }
+
+                // Player Collision
+                if (Math.hypot(e.x - player.x, e.y - player.y) < e.radius + player.radius - 4) {
+                    if (player.invuln <= 0) {
+                        const taken = Math.max(2, e.dmg - player.armor);
+                        player.hp -= taken;
+                        player.invuln = 0.5;
+                        sfx.playHit();
+                        addFloatingText(player.x, player.y - 20, `-${Math.round(taken)}`, '#f43f5e', true);
+                    }
+                }
             }
 
-            // 6. Gems, Coins & Chests Magnet Pickup
-            const magLv = player.skills.magnet_orb || 0;
-            const pickupRadius = 75 * (1 + magLv * 0.35);
+            if (activeBoss) {
+                const pct = Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100));
+                document.getElementById('boss-hud-fill').style.width = `${pct}%`;
+                document.getElementById('boss-hud-hp').textContent = `${Math.max(0, Math.round(activeBoss.hp)).toLocaleString()} / ${activeBoss.maxHp.toLocaleString()}`;
+            }
+
+            // Update Gems & Coins
             for (let i = gems.length - 1; i >= 0; i--) {
                 const g = gems[i];
                 const d = Math.hypot(player.x - g.x, player.y - g.y);
-                if (d < pickupRadius) {
-                    g.x += ((player.x - g.x) / (d || 1)) * 420 * dt;
-                    g.y += ((player.y - g.y) / (d || 1)) * 420 * dt;
+                if (d < player.magnetRadius) {
+                    const ang = Math.atan2(player.y - g.y, player.x - g.x);
+                    g.x += Math.cos(ang) * 420 * dt;
+                    g.y += Math.sin(ang) * 420 * dt;
                 }
                 if (d < player.radius + 12) {
                     if (g.isCoin) {
-                        const gain = Math.max(1, Math.round(g.value * (1 + (player.skills.greed_crown || 0) * 0.2)));
-                        sessionCoins += gain;
-                        addFloatingText(player.x, player.y - 24, `+${gain} 🪙`, '#fde047');
-                        sfx.playCoin();
+                        player.coinsEarned += g.val;
+                        addFloatingText(player.x, player.y - 18, `+${g.val}🪙`, '#facc15', false);
                     } else {
-                        const xpGain = Math.max(1, Math.round(g.value * (1 + (player.skills.greed_crown || 0) * 0.2)));
-                        gainXP(xpGain);
-                        sfx.playGem();
+                        gainExp(g.val);
+                        if (coop.connected && coop.conn) {
+                            coop.conn.send({ type: 'xp', amount: g.val });
+                        }
                     }
+                    sfx.playGem();
                     gems.splice(i, 1);
                 }
             }
 
+            // Update Chests
             for (let i = chests.length - 1; i >= 0; i--) {
                 const ch = chests[i];
-                if (Math.hypot(player.x - ch.x, player.y - ch.y) < player.radius + ch.radius + 8) {
-                    const bonusGold = Math.max(5, Math.round(12 * player.bonusCoinMult));
-                    sessionCoins += bonusGold;
-                    gainXP(25);
-                    addFloatingText(ch.x, ch.y - 20, `🎁 +${bonusGold} 🪙 & +25 EXP!`, '#fde047', true);
-                    sfx.playLevelUp();
+                if (Math.hypot(player.x - ch.x, player.y - ch.y) < player.radius + 20) {
                     chests.splice(i, 1);
+                    sfx.playLevelUp();
+                    openLevelUpModal();
                 }
             }
 
-            // 7. Floating Texts & Particles
-            for (let i = floatingTexts.length - 1; i >= 0; i--) {
-                const ft = floatingTexts[i];
-                ft.y -= 32 * dt;
-                ft.life -= dt;
-                if (ft.life <= 0) floatingTexts.splice(i, 1);
-            }
+            // Update Particles & Floating Texts
             for (let i = particles.length - 1; i >= 0; i--) {
                 particles[i].life -= dt;
                 if (particles[i].life <= 0) particles.splice(i, 1);
             }
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 28 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
 
-            // 8. Co-op Network Synchronization (20Hz)
-            if (coop.connected) {
+            // Co-op Position Sync
+            if (coop.connected && coop.conn) {
                 coop.syncTimer -= dt;
                 if (coop.syncTimer <= 0) {
                     coop.syncTimer = 0.05;
-                    sendCoopMsg({
+                    coop.conn.send({
                         type: 'state',
-                        x: player.x,
-                        y: player.y,
-                        hp: player.hp,
-                        maxHp: player.maxHp,
-                        outfit: player.outfit,
-                        walkAnim: player.walkAnim,
-                        titleText: player.titleText,
-                        titleColor: player.titleColor
+                        player: {
+                            x: player.x, y: player.y,
+                            hp: player.hp, maxHp: player.maxHp,
+                            walkAnim: player.walkAnim, facingX: player.facingX
+                        }
                     });
-                    if (coop.role === 'host') {
-                        sendCoopMsg({
-                            type: 'world_sync',
-                            enemies: enemies.slice(0, 70).map(e => ({
-                                x: Math.round(e.x),
-                                y: Math.round(e.y),
-                                r: e.radius,
-                                hp: e.hp,
-                                mhp: e.maxHp,
-                                t: e.type,
-                                boss: e.isStageBoss,
-                                bn: e.bossName || '',
-                                wa: Number((e.walkAnim || 0).toFixed(2))
-                            }))
-                        });
-                    }
                 }
             }
 
-            updateHUD();
-        }
-
-        function hurtPlayer(rawDmg, attacker) {
-            if (!player || player.invuln > 0) return;
-            const thornLv = player.skills.thorn_armor || 0;
-            const finalDmg = Math.max(1, Math.round(rawDmg * Math.max(0.4, 1 - thornLv * 0.1)));
-            player.hp -= finalDmg;
-            player.invuln = 0.45;
-            sfx.playHurt();
-            addFloatingText(player.x, player.y - 26, `-${finalDmg}`, '#f43f5e');
-
-            if (thornLv > 0 && attacker) {
-                damageEnemy(attacker, finalDmg * (1 + thornLv * 0.5), '#38bdf8');
-            }
-
+            // Check Death
             if (player.hp <= 0) {
                 player.hp = 0;
                 updateHUD();
                 gameOver();
-            }
-        }
-
-        function gainXP(amount, fromPartner = false) {
-            if (!player) return;
-            player.xp += amount;
-            if (coop.connected && !fromPartner) {
-                sendCoopMsg({ type: 'shared_xp', amount });
-            }
-            if (player.xp >= player.nextXp) {
-                player.xp -= player.nextXp;
-                player.level++;
-                player.nextXp = Math.round(player.nextXp * 1.28 + 8);
-                sfx.playLevelUp();
-                openLevelUpModal();
-            }
-        }
-
-        // ==========================================
-        // 10. LEVEL UP, EVOLUTION & MYTHIC FUSION
-        // ==========================================
-        function openLevelUpModal() {
-            gameState = 'LEVELUP';
-            const choicesDiv = document.getElementById('upgrade-choices');
-            choicesDiv.innerHTML = '';
-
-            const candidates = [];
-
-            // 1. Check Mythic Fusions
-            MYTHIC_FUSIONS.forEach(mf => {
-                if (!player.mythic[mf.id] && player.evolved[mf.w1] && player.evolved[mf.w2]) {
-                    candidates.push({ kind: 'mythic', data: mf });
-                }
-            });
-
-            // 2. Check Evolutions
-            EVOLUTIONS.forEach(ev => {
-                if (!player.evolved[ev.weapon] && (player.skills[ev.weapon] || 0) >= 5 && (player.skills[ev.passive] || 0) >= 1) {
-                    candidates.push({ kind: 'evo', data: ev });
-                }
-            });
-
-            // 3. Normal Upgrades (< Lv.5)
-            const normalPool = UPGRADE_POOL.filter(u => (player.skills[u.id] || 0) < 5);
-            normalPool.sort(() => Math.random() - 0.5);
-            normalPool.forEach(u => candidates.push({ kind: 'normal', data: u }));
-
-            // 4. Limit Break fallback
-            if (candidates.length < 3) {
-                candidates.push({
-                    kind: 'limit',
-                    data: { name: `Limit Break ∞ #${player.limitBreak + 1}`, icon: '♾️', desc: '+8% ดาเมจทุกอาวุธและฟื้นฟู +25 HP' }
-                });
+                return;
             }
 
-            const picked = candidates.slice(0, 3);
-            picked.forEach(ch => {
-                const card = document.createElement('div');
-                let borderCls = 'bg-slate-900/90 border-slate-700';
-                let tagHtml = '';
-                let dispName = ch.data.name;
-                let dispDesc = ch.data.desc;
-
-                if (ch.kind === 'mythic') {
-                    borderCls = 'bg-gradient-to-b from-rose-950 to-slate-900 border-2 border-rose-400 shadow-lg shadow-rose-900/40';
-                    tagHtml = `<span class="px-2 py-0.5 rounded bg-rose-500 text-white text-[10px] font-black">🔥 MYTHIC FUSION</span>`;
-                } else if (ch.kind === 'evo') {
-                    borderCls = 'bg-gradient-to-b from-amber-950 to-slate-900 border-2 border-amber-400 shadow-lg shadow-amber-900/40';
-                    tagHtml = `<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black">${currentLang === 'en' ? '🌟 EVOLUTION' : '🌟 วิวัฒนาการ'}</span>`;
-                } else if (ch.kind === 'normal') {
-                    const nextLv = (player.skills[ch.data.id] || 0) + 1;
-                    tagHtml = `<span class="px-2 py-0.5 rounded bg-indigo-500/30 text-indigo-300 text-[10px] font-bold">LV. ${nextLv} / 5</span>`;
-                    if (currentLang === 'en' && EN_DATA.skills[ch.data.id]) {
-                        dispName = EN_DATA.skills[ch.data.id].name;
-                        dispDesc = EN_DATA.skills[ch.data.id].desc;
-                    }
-                } else {
-                    tagHtml = `<span class="px-2 py-0.5 rounded bg-cyan-500/30 text-cyan-300 text-[10px] font-bold">INFINITE</span>`;
-                    if (currentLang === 'en') {
-                        dispDesc = '+8% All Weapon Damage & heal +25 HP';
-                    }
-                }
-
-                card.className = `p-4 rounded-2xl border cursor-pointer card-hover flex flex-col justify-between space-y-2.5 ${borderCls}`;
-                card.innerHTML = `
-                    <div class="space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-3xl">${ch.data.icon}</span>
-                            ${tagHtml}
-                        </div>
-                        <div class="text-sm sm:text-base font-extrabold text-white">${dispName}</div>
-                        <p class="text-xs text-slate-300 leading-relaxed">${dispDesc}</p>
-                    </div>
-                    <div class="pt-2 border-t border-slate-800 text-center text-xs font-extrabold text-cyan-300">
-                        ${t('tapToPick')}
-                    </div>
-                `;
-                card.onclick = () => selectUpgrade(ch);
-                choicesDiv.appendChild(card);
-            });
-
-            document.getElementById('levelup-modal').classList.remove('hidden');
-        }
-
-        function selectUpgrade(choice) {
-            if (choice.kind === 'mythic') {
-                player.mythic[choice.data.id] = true;
-                saveData.stats.totalMythics = (saveData.stats.totalMythics || 0) + 1;
-                checkAchievementsLive();
-            } else if (choice.kind === 'evo') {
-                player.evolved[choice.data.weapon] = true;
-                saveData.stats.totalEvos = (saveData.stats.totalEvos || 0) + 1;
-                checkAchievementsLive();
-            } else if (choice.kind === 'normal') {
-                const id = choice.data.id;
-                player.skills[id] = (player.skills[id] || 0) + 1;
-                if (id === 'vital_heart') {
-                    player.maxHp += 30;
-                    player.hp = Math.min(player.maxHp, player.hp + 45);
-                }
-            } else {
-                player.limitBreak++;
-                player.hp = Math.min(player.maxHp, player.hp + 25);
-            }
-
-            document.getElementById('levelup-modal').classList.add('hidden');
-            gameState = 'PLAYING';
             updateHUD();
         }
 
         function updateHUD() {
             if (!player) return;
-            const xpPct = Math.min(100, (player.xp / player.nextXp) * 100);
+            const xpPct = Math.min(100, (player.exp / player.nextExp) * 100);
             document.getElementById('xp-bar-fill').style.width = `${xpPct}%`;
             document.getElementById('hud-level').textContent = `LV. ${player.level}`;
-            document.getElementById('hud-xp-text').textContent = `${player.xp} / ${player.nextXp} EXP`;
+            document.getElementById('hud-xp-text').textContent = `${Math.floor(player.exp)} / ${player.nextExp} EXP`;
 
             const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
             document.getElementById('hp-bar-fill').style.width = `${hpPct}%`;
             document.getElementById('hud-hp-text').textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
 
-            document.getElementById('hud-coins').textContent = sessionCoins;
-            document.getElementById('hud-kills').textContent = killCount;
+            document.getElementById('hud-coins').textContent = Math.floor(player.coinsEarned).toLocaleString();
+            document.getElementById('hud-kills').textContent = player.kills.toLocaleString();
             document.getElementById('hud-timer').textContent = formatTime(elapsedTime);
 
-            const strip = document.getElementById('hud-skills-bar');
-            strip.innerHTML = '';
+            const bar = document.getElementById('hud-skills-bar');
+            bar.innerHTML = '';
             Object.keys(player.skills).forEach(skId => {
-                const meta = UPGRADE_POOL.find(u => u.id === skId);
-                if (!meta) return;
-                const isEvo = !!player.evolved[skId];
-                const badge = document.createElement('div');
-                badge.className = `px-2 py-0.5 rounded-lg text-[11px] font-bold flex items-center gap-1 border ${
-                    isEvo ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-slate-950/80 border-slate-700 text-slate-200'
+                const sk = SKILLS[skId];
+                if (!sk) return;
+                const lv = player.skills[skId];
+                const evo = !!player.evolved[skId];
+                const pill = document.createElement('div');
+                pill.className = `px-2 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 border shadow ${
+                    evo ? 'bg-cyan-950/90 border-cyan-400 text-cyan-200' : 'bg-slate-950/85 border-slate-700 text-slate-200'
                 }`;
-                badge.textContent = `${meta.icon} ${isEvo ? 'MAX' : 'Lv.' + player.skills[skId]}`;
-                strip.appendChild(badge);
+                pill.innerHTML = `<span>${sk.icon}</span><span>${evo ? '★' : `Lv.${lv}`}</span>`;
+                bar.appendChild(pill);
+            });
+            Object.keys(player.mythic).forEach(mId => {
+                const mf = MYTHIC_FUSIONS.find(x => x.id === mId);
+                if (!mf) return;
+                const pill = document.createElement('div');
+                pill.className = 'px-2 py-1 rounded-xl text-xs font-black flex items-center gap-1 border border-amber-400 bg-amber-950/90 text-amber-200 shadow';
+                pill.innerHTML = `<span>${mf.icon}</span><span>MYTHIC</span>`;
+                bar.appendChild(pill);
             });
         }
 
-        function gameOver() {
-            gameState = 'GAMEOVER';
-            saveData.coins += sessionCoins;
-            saveData.stats.totalCoinsEarned = (saveData.stats.totalCoinsEarned || 0) + sessionCoins;
-            if (elapsedTime > saveData.bestTime) saveData.bestTime = elapsedTime;
-            checkAchievementsLive();
-            writeSave();
-
-            document.getElementById('go-time').textContent = formatTime(elapsedTime);
-            document.getElementById('go-kills').textContent = killCount;
-            document.getElementById('go-coins').textContent = `+${sessionCoins} 🪙`;
-
-            document.getElementById('hud').classList.add('hidden');
-            document.getElementById('boss-hud').classList.add('hidden');
-            document.getElementById('gameover-modal').classList.remove('hidden');
+        // ==========================================
+        // 10. 16-BIT PIXEL ART RENDERER
+        // ==========================================
+        function pxRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
         }
 
-        // ==========================================
-        // 11. PROCEDURAL RENDERER (BRIGHT & CRISP)
-        // ==========================================
-        function drawHumanoid(x, y, radius, outfit, walkAnim = 0, isEnemy = false, hitFlash = 0) {
-            const safeX = Number(x) || 0;
-            const safeY = Number(y) || 0;
+        function drawPixelGrid(ox, oy, ps, rows, palette) {
+            for (let r = 0; r < rows.length; r++) {
+                const row = rows[r];
+                for (let c = 0; c < row.length; c++) {
+                    const ch = row[c];
+                    if (ch !== '.' && palette[ch]) {
+                        ctx.fillStyle = palette[ch];
+                        ctx.fillRect(Math.round(ox + c * ps), Math.round(oy + r * ps), ps, ps);
+                    }
+                }
+            }
+        }
+
+        function drawHeroSprite(x, y, radius, heroId, outfit, walkAnim = 0, facingX = 1) {
+            const safeX = Math.round(Number(x) || 0);
+            const safeY = Math.round(Number(y) || 0);
             const safeAnim = Number(walkAnim) || 0;
-            const bob = Math.sin(safeAnim) * 2.5;
-            const legSwing = Math.sin(safeAnim) * 4;
+            const dir = facingX < -0.05 ? -1 : 1;
+            const step = Math.sin(safeAnim) > 0 ? 1 : -1;
+            const bob = Math.abs(Math.sin(safeAnim)) * -2;
+            const ps = 2.6;
 
             ctx.save();
             ctx.translate(safeX, safeY);
 
-            // Shadow
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-            ctx.beginPath();
-            ctx.ellipse(0, radius * 0.85, radius * 0.85, radius * 0.38, 0, 0, Math.PI * 2);
-            ctx.fill();
+            // Pixel Ground Shadow
+            pxRect(-14, 13, 28, 5, 'rgba(0,0,0,0.45)');
+            pxRect(-10, 12, 20, 7, 'rgba(0,0,0,0.35)');
 
-            // Legs
-            ctx.fillStyle = hitFlash > 0 ? '#ffffff' : '#1e293b';
-            ctx.fillRect(-radius * 0.42, radius * 0.25 + legSwing * 0.3, radius * 0.32, radius * 0.55);
-            ctx.fillRect(radius * 0.1, radius * 0.25 - legSwing * 0.3, radius * 0.32, radius * 0.55);
+            ctx.scale(dir, 1);
 
-            // Body / Robe
-            ctx.fillStyle = hitFlash > 0 ? '#ffffff' : (outfit.robe || '#ef4444');
-            ctx.strokeStyle = outfit.trim || '#ffffff';
-            ctx.lineWidth = isEnemy ? 2 : 1.5;
-            ctx.beginPath();
-            ctx.arc(0, bob, radius * 0.78, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+            const pal = {
+                O: '#090d16',
+                R: outfit.robe || '#2563eb',
+                D: '#1e1b4b',
+                T: outfit.trim || '#fbbf24',
+                H: outfit.hat || '#1d4ed8',
+                S: outfit.skin || '#fde68a',
+                E: (heroId === 'mage' || heroId === 'star_emperor' || heroId === 'storm') ? '#38bdf8' : '#fef08a',
+                W: outfit.staff || '#38bdf8',
+                B: '#78350f',
+                C: '#ffffff'
+            };
 
-            // Head
-            ctx.fillStyle = hitFlash > 0 ? '#ffffff' : (outfit.skin || '#fde68a');
-            ctx.beginPath();
-            ctx.arc(0, -radius * 0.55 + bob, radius * 0.48, 0, Math.PI * 2);
-            ctx.fill();
+            // Flowing Pixel Cape behind hero
+            const capeSway = Math.sin(safeAnim * 1.2) * 2;
+            pxRect(-10 * ps, -4 * ps + bob, 4 * ps, 9 * ps + capeSway, pal.D);
+            pxRect(-11 * ps, -2 * ps + bob, 3 * ps, 7 * ps + capeSway, pal.H);
 
-            // Hat / Hood
-            if (outfit.hat) {
-                ctx.fillStyle = hitFlash > 0 ? '#ffffff' : outfit.hat;
-                ctx.beginPath();
-                ctx.moveTo(-radius * 0.65, -radius * 0.65 + bob);
-                ctx.lineTo(radius * 0.65, -radius * 0.65 + bob);
-                ctx.lineTo(0, -radius * 1.35 + bob);
-                ctx.closePath();
-                ctx.fill();
+            const heroGrid = [
+                '......OOOO......',
+                '.....OHHHHO.....',
+                '....OHHHHHHO....',
+                '...OHHHTTTHHO...',
+                '..OHHHSSSSSHHO..',
+                '..OHHSESESOHHO..',
+                '..OHHSSSSSOHHO..',
+                '...OOOTTTTOOO...',
+                '..OORRRRRRRROO..',
+                '.OORRTTRRTTRROO.',
+                '.OORRDDRRDDRROO.',
+                '.OOTTTTTTTTTTOO.',
+                '..OORRDDRRDROO..',
+                '..OORRO..ORROO..',
+                '...OOO....OOO...'
+            ];
+
+            drawPixelGrid(-8 * ps, -9 * ps + bob, ps, heroGrid, pal);
+
+            // Animated Pixel Boots
+            pxRect(-5 * ps, 6 * ps + (step > 0 ? -2 : 0), 3 * ps, 2 * ps, '#0f172a');
+            pxRect(2 * ps, 6 * ps + (step < 0 ? -2 : 0), 3 * ps, 2 * ps, '#0f172a');
+
+            // Class Headgear Accent
+            if (heroId === 'frost_queen' || heroId === 'star_emperor' || heroId === 'vampire') {
+                pxRect(-4 * ps, -11 * ps + bob, 2 * ps, 2 * ps, '#fde047');
+                pxRect(-1 * ps, -12 * ps + bob, 2 * ps, 3 * ps, '#fde047');
+                pxRect(2 * ps, -11 * ps + bob, 2 * ps, 2 * ps, '#fde047');
+            } else if (heroId === 'ninja') {
+                pxRect(-10 * ps, -6 * ps + bob, 3 * ps, 2 * ps, '#a855f7');
+                pxRect(-12 * ps, -5 * ps + bob + step, 3 * ps, 2 * ps, '#c084fc');
+            } else if (heroId === 'beastmaster') {
+                pxRect(-5 * ps, -11 * ps + bob, 2 * ps, 3 * ps, '#14b8a6');
+                pxRect(3 * ps, -11 * ps + bob, 2 * ps, 3 * ps, '#14b8a6');
             }
 
-            // Eyes for clarity
-            ctx.fillStyle = isEnemy ? '#fef08a' : '#0f172a';
-            ctx.fillRect(-radius * 0.22, -radius * 0.6 + bob, 3, 3);
-            ctx.fillRect(radius * 0.1, -radius * 0.6 + bob, 3, 3);
+            // Pixel Weapon Held in Right Hand
+            const wx = 8 * ps;
+            const wy = -2 * ps + bob;
+            if (heroId === 'pyro' || heroId === 'ninja') {
+                pxRect(wx, wy + 2 * ps, 2 * ps, 2 * ps, '#fde047');
+                pxRect(wx + 1 * ps, wy - 4 * ps, 2 * ps, 6 * ps, heroId === 'pyro' ? '#fb923c' : '#c084fc');
+                pxRect(wx + 2 * ps, wy - 6 * ps, 2 * ps, 2 * ps, '#ffffff');
+            } else if (heroId === 'vampire') {
+                pxRect(wx, wy - 5 * ps, 2 * ps, 10 * ps, '#78350f');
+                pxRect(wx - 2 * ps, wy - 7 * ps, 6 * ps, 2 * ps, '#f43f5e');
+                pxRect(wx - 4 * ps, wy - 5 * ps, 2 * ps, 2 * ps, '#fb7185');
+            } else {
+                pxRect(wx, wy - 4 * ps, 2 * ps, 9 * ps, '#92400e');
+                pxRect(wx - 1 * ps, wy - 7 * ps, 4 * ps, 4 * ps, outfit.staff || '#38bdf8');
+                pxRect(wx, wy - 6 * ps, 2 * ps, 2 * ps, '#ffffff');
+            }
+
+            ctx.restore();
+        }
+
+        function drawMonsterSprite(x, y, radius, e) {
+            const safeX = Math.round(Number(x) || 0);
+            const safeY = Math.round(Number(y) || 0);
+            const safeAnim = Number(e.walkAnim) || 0;
+            const hitFlash = e.hitFlash || 0;
+            const bob = Math.sin(safeAnim) > 0 ? -2 : 0;
+
+            ctx.save();
+            ctx.translate(safeX, safeY);
+
+            // Pixel Ground Shadow
+            pxRect(-radius * 0.85, radius * 0.72, radius * 1.7, 5, 'rgba(0,0,0,0.42)');
+
+            if (e.isStageBoss) {
+                const ps = 4.2;
+                const wingY = Math.sin(elapsedTime * 6) > 0 ? -1 : 1;
+                const bPal = {
+                    O: '#090d16',
+                    B: hitFlash > 0 ? '#ffffff' : '#3b282c',
+                    D: hitFlash > 0 ? '#ffffff' : '#1f1417',
+                    W: hitFlash > 0 ? '#ffffff' : '#9a3412',
+                    F: hitFlash > 0 ? '#ffffff' : '#ea580c',
+                    G: '#fde047',
+                    R: '#ef4444'
+                };
+                pxRect(-14 * ps, (-6 + wingY) * ps, 6 * ps, 8 * ps, bPal.W);
+                pxRect(-12 * ps, (-5 + wingY) * ps, 4 * ps, 5 * ps, bPal.F);
+                pxRect(8 * ps, (-6 + wingY) * ps, 6 * ps, 8 * ps, bPal.W);
+                pxRect(8 * ps, (-5 + wingY) * ps, 4 * ps, 5 * ps, bPal.F);
+
+                const bossGrid = [
+                    '....OO....OO....',
+                    '...OGGO..OGGO...',
+                    '...OGGGOOGGGO...',
+                    '....OOOOOOOO....',
+                    '...OBBBBBBBBO...',
+                    '..OBBBRBBRBBBO..',
+                    '..OBBBBBBBBBBO..',
+                    '.OOBBBBBBBBBBOO.',
+                    'OOBBBBFFFFBBBBOO',
+                    'OOBBBBFFFFBBBBOO',
+                    '.OOBBBBBBBBBBOO.',
+                    '..OODDDDDDDDOO..',
+                    '...OODDDDDDOO...',
+                    '....OOOOOOOO....'
+                ];
+                drawPixelGrid(-8 * ps, -8 * ps + bob, ps, bossGrid, bPal);
+            } else if (e.type === 'dasher') {
+                const ps = 2.4;
+                const wPal = {
+                    O: '#090d16',
+                    W: hitFlash > 0 ? '#ffffff' : '#334155',
+                    D: hitFlash > 0 ? '#ffffff' : '#1e293b',
+                    E: '#ef4444'
+                };
+                const wolfGrid = [
+                    '..OO......OO..',
+                    '.OWWO....OWWO.',
+                    '.OWWWWWWWWWWO.',
+                    'OOWWEWWWWWEWOO',
+                    'OWWWWWWWWWWWWO',
+                    'OODDDDDDDDDDOO',
+                    '.OO..OO..OO..O'
+                ];
+                drawPixelGrid(-7 * ps, -4 * ps + bob, ps, wolfGrid, wPal);
+            } else if (e.type === 'tank') {
+                const ps = 3.1;
+                const gPal = {
+                    O: '#090d16',
+                    S: hitFlash > 0 ? '#ffffff' : '#573026',
+                    L: hitFlash > 0 ? '#ffffff' : '#fb923c',
+                    Y: '#fde047'
+                };
+                const golemGrid = [
+                    '...OOOOOOOO...',
+                    '..OSSSSSSSSO..',
+                    '.OOSSYSSYSSOO.',
+                    'OOSSSSSSSSSSOO',
+                    'OOSSLLLLLLSSOO',
+                    'OOSSLLLLLLSSOO',
+                    'OOSSSSSSSSSSOO',
+                    '.OOSOO..OOSOO.',
+                    '.OOOO....OOOO.'
+                ];
+                drawPixelGrid(-7 * ps, -5 * ps + bob, ps, golemGrid, gPal);
+            } else if (e.type === 'mage') {
+                const ps = 2.5;
+                const mPal = {
+                    O: '#090d16',
+                    K: hitFlash > 0 ? '#ffffff' : '#e2e8f0',
+                    R: hitFlash > 0 ? '#ffffff' : '#1e3a8a',
+                    G: '#facc15',
+                    B: '#38bdf8'
+                };
+                const mageGrid = [
+                    '....OOOOOO....',
+                    '...OKKKKKKO...',
+                    '...OKOKKOKO...',
+                    '....OKKKKO....',
+                    '..OORRRRRROO..',
+                    '.OORRGGRRGGRO.',
+                    '.OORRRRRRRRRO.',
+                    '..OORRRRRROO..',
+                    '...OOOOOOOO...'
+                ];
+                drawPixelGrid(-7 * ps, -5 * ps + bob, ps, mageGrid, mPal);
+                pxRect(7 * ps, -4 * ps + bob, 2 * ps, 8 * ps, '#78350f');
+                pxRect(6 * ps, -6 * ps + bob, 4 * ps, 3 * ps, '#38bdf8');
+            } else {
+                const ps = 2.5;
+                const sPal = {
+                    O: '#090d16',
+                    M: hitFlash > 0 ? '#ffffff' : '#a855f7',
+                    L: hitFlash > 0 ? '#ffffff' : '#d8b4fe',
+                    E: '#fef08a'
+                };
+                const slimeGrid = [
+                    '....OOOOOO....',
+                    '..OOMMMMMMOO..',
+                    '.OOMLLMMMMMOO.',
+                    'OOMLMMMMEMEMOO',
+                    'OOMMMMMMEMEMOO',
+                    'OOMMMMMMMMMMOO',
+                    '.OOMMMMMMMMOO.',
+                    '..OOOOOOOOOO..'
+                ];
+                drawPixelGrid(-7 * ps, -4 * ps + bob, ps, slimeGrid, sPal);
+            }
 
             ctx.restore();
         }
@@ -2316,87 +2069,152 @@
         function drawScenery(camX, camY, mapData) {
             const tile = 160;
             const startCol = Math.floor(camX / tile) - 1;
-            const endCol = startCol + Math.ceil(canvas.width / tile) + 3;
+            const endCol = Math.ceil((camX + canvas.width) / tile) + 1;
             const startRow = Math.floor(camY / tile) - 1;
-            const endRow = startRow + Math.ceil(canvas.height / tile) + 3;
+            const endRow = Math.ceil((camY + canvas.height) / tile) + 1;
 
-            for (let c = startCol; c <= endCol; c++) {
-                for (let r = startRow; r <= endRow; r++) {
+            for (let r = startRow; r <= endRow; r++) {
+                for (let c = startCol; c <= endCol; c++) {
                     const tx = c * tile;
                     const ty = r * tile;
-                    ctx.fillStyle = (c + r) % 2 === 0 ? mapData.bgA : mapData.bgB;
+                    const isEven = (Math.abs(c + r) % 2) === 0;
+                    ctx.fillStyle = isEven ? mapData.bgA : mapData.bgB;
                     ctx.fillRect(tx, ty, tile, tile);
 
-                    ctx.strokeStyle = mapData.grid;
-                    ctx.lineWidth = 1;
-                    ctx.strokeRect(tx, ty, tile, tile);
+                    const h1 = Math.abs(Math.sin(c * 12.9898 + r * 78.233) * 43758.5453) % 1;
+                    const h2 = Math.abs(Math.sin(c * 39.346 + r * 11.135) * 24634.6345) % 1;
 
-                    // Deterministic Scenic Prop per Tile
-                    const hash = Math.abs(Math.sin(c * 127.1 + r * 311.7) * 43758.5453) % 1;
-                    if (hash < 0.24) {
-                        const px = tx + tile * 0.5;
-                        const py = ty + tile * 0.5;
+                    // Subtle pixel grass/stone tufts
+                    pxRect(tx + 24 + h1 * 40, ty + 28 + h2 * 40, 4, 4, mapData.grid);
+                    pxRect(tx + 96 + h2 * 40, ty + 104 + h1 * 30, 4, 4, mapData.grid);
+
+                    // Carved Pixel Arcane Crystal Glyphs (replacing 'F' rune)
+                    if (h1 > 0.78) {
+                        const rx = Math.round(tx + 44 + h2 * 40);
+                        const ry = Math.round(ty + 44 + h1 * 40);
+                        pxRect(rx, ry, 36, 36, '#1e293b');
+                        pxRect(rx + 2, ry + 2, 32, 30, '#334155');
+                        pxRect(rx + 4, ry + 4, 28, 26, '#475569');
+                        pxRect(rx + 2, ry + 32, 32, 4, '#0f172a');
+                        const glow = Math.sin(elapsedTime * 3 + c + r) > 0 ? '#38bdf8' : '#0284c7';
+                        const core = Math.sin(elapsedTime * 3 + c + r) > 0 ? '#e0f2fe' : '#38bdf8';
+                        // Arcane Diamond + Corner Sigils
+                        pxRect(rx + 16, ry + 8, 4, 20, glow);
+                        pxRect(rx + 8, ry + 16, 20, 4, glow);
+                        pxRect(rx + 13, ry + 13, 10, 10, glow);
+                        pxRect(rx + 16, ry + 16, 4, 4, core);
+                        pxRect(rx + 8, ry + 8, 3, 3, glow);
+                        pxRect(rx + 25, ry + 8, 3, 3, glow);
+                        pxRect(rx + 8, ry + 25, 3, 3, glow);
+                        pxRect(rx + 25, ry + 25, 3, 3, glow);
+                    }
+
+                    // Cracked Ancient Stone Pillars & Glowing Crystals (secondary prop)
+                    if (h1 >= 0.28 && h1 < 0.44) {
+                        const sx = Math.round(tx + 36 + h2 * 70);
+                        const sy = Math.round(ty + 40 + h1 * 60);
+                        pxRect(sx - 14, sy + 10, 28, 6, 'rgba(0,0,0,0.35)');
+                        // Ruined Pixel Stone Pillar
+                        pxRect(sx - 11, sy + 6, 22, 6, '#334155');
+                        pxRect(sx - 8, sy - 14, 16, 20, '#475569');
+                        pxRect(sx - 6, sy - 14, 4, 20, '#64748b');
+                        pxRect(sx - 10, sy - 18, 20, 5, '#64748b');
+                        pxRect(sx - 2, sy - 18, 6, 3, '#1e293b');
+                        // Small Glowing Crystal Cluster beside pillar
+                        pxRect(sx + 12, sy + 2, 6, 10, '#7c3aed');
+                        pxRect(sx + 14, sy + 4, 2, 6, '#e879f9');
+                    }
+
+                    // 16-bit Pixel Art Scenery Props per Map Theme
+                    if (h1 < 0.28) {
+                        const px = Math.round(tx + tile * (0.35 + h2 * 0.3));
+                        const py = Math.round(ty + tile * (0.35 + h1 * 0.4));
+
+                        pxRect(px - 22, py + 12, 44, 8, 'rgba(0,0,0,0.38)');
+
                         if (mapData.propType === 'forest') {
-                            ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
-                            ctx.beginPath();
-                            ctx.arc(px, py, 22, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
-                            ctx.beginPath();
-                            ctx.arc(px - 4, py - 4, 13, 0, Math.PI * 2);
-                            ctx.fill();
+                            // Richer Layered Pine Tree + Highlight Canopy + Twin Mushrooms
+                            pxRect(px - 6, py + 2, 12, 14, '#451a03');
+                            pxRect(px - 2, py + 2, 4, 14, '#78350f');
+                            pxRect(px - 24, py - 6, 48, 10, '#064e3b');
+                            pxRect(px - 20, py - 16, 40, 12, '#047857');
+                            pxRect(px - 14, py - 26, 28, 12, '#10b981');
+                            pxRect(px - 8, py - 35, 16, 11, '#34d399');
+                            pxRect(px - 4, py - 33, 6, 6, '#6ee7b7');
+                            // Red & Purple Spotted Pixel Mushrooms
+                            pxRect(px + 21, py + 10, 4, 6, '#f8fafc');
+                            pxRect(px + 18, py + 6, 10, 5, '#e11d48');
+                            pxRect(px + 20, py + 7, 2, 2, '#ffffff');
+                            pxRect(px + 24, py + 8, 2, 2, '#ffffff');
+                            pxRect(px - 25, py + 11, 4, 5, '#f8fafc');
+                            pxRect(px - 27, py + 8, 8, 4, '#9333ea');
+                            pxRect(px - 25, py + 9, 2, 2, '#f3e8ff');
                         } else if (mapData.propType === 'volcano') {
-                            ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
-                            ctx.beginPath();
-                            ctx.ellipse(px, py, 24, 14, 0, 0, Math.PI * 2);
-                            ctx.fill();
+                            pxRect(px - 18, py - 4, 36, 18, '#1c1917');
+                            pxRect(px - 12, py - 16, 24, 14, '#292524');
+                            pxRect(px - 6, py - 24, 12, 10, '#44403c');
+                            pxRect(px - 6, py + 2, 12, 4, '#fb923c');
+                            pxRect(px - 2, py - 6, 4, 10, '#fde047');
                         } else if (mapData.propType === 'desert') {
-                            ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
-                            ctx.beginPath();
-                            ctx.moveTo(px, py - 18);
-                            ctx.lineTo(px + 20, py + 14);
-                            ctx.lineTo(px - 20, py + 14);
-                            ctx.closePath();
-                            ctx.fill();
+                            pxRect(px - 24, py + 6, 48, 8, '#b45309');
+                            pxRect(px - 18, py - 2, 36, 8, '#d97706');
+                            pxRect(px - 12, py - 10, 24, 8, '#f59e0b');
+                            pxRect(px - 6, py - 18, 12, 8, '#fbbf24');
                         } else if (mapData.propType === 'swamp') {
-                            ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
-                            ctx.beginPath();
-                            ctx.arc(px, py, 20, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
-                            ctx.lineWidth = 2;
-                            ctx.stroke();
+                            pxRect(px - 22, py + 2, 44, 12, '#4d7c0f');
+                            pxRect(px - 16, py + 4, 32, 8, '#84cc16');
+                            const bOff = Math.sin(elapsedTime * 5 + c) > 0 ? -2 : 0;
+                            pxRect(px - 6, py + 3 + bOff, 5, 5, '#ecfccb');
                         } else if (mapData.propType === 'eclipse') {
-                            ctx.strokeStyle = 'rgba(251, 113, 133, 0.35)';
-                            ctx.lineWidth = 2;
-                            ctx.beginPath();
-                            ctx.arc(px, py, 18, 0, Math.PI * 2);
-                            ctx.stroke();
-                            ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
-                            ctx.beginPath();
-                            ctx.arc(px, py, 8, 0, Math.PI * 2);
-                            ctx.fill();
+                            pxRect(px - 8, py - 18, 16, 32, '#31102f');
+                            pxRect(px - 10, py + 10, 20, 6, '#1e1b4b');
+                            pxRect(px - 6, py - 28, 12, 8, '#fb7185');
+                            pxRect(px - 3, py - 26, 6, 4, '#fde047');
                         } else if (mapData.propType === 'celestial') {
-                            ctx.strokeStyle = 'rgba(45, 212, 191, 0.4)';
-                            ctx.lineWidth = 2;
-                            ctx.strokeRect(px - 14, py - 14, 28, 28);
-                            ctx.beginPath();
-                            ctx.arc(px, py, 20, 0, Math.PI * 2);
-                            ctx.stroke();
+                            pxRect(px - 12, py + 10, 24, 6, '#64748b');
+                            pxRect(px - 9, py - 16, 18, 26, '#94a3b8');
+                            pxRect(px - 5, py - 16, 4, 26, '#cbd5e1');
+                            pxRect(px - 12, py - 20, 24, 5, '#cbd5e1');
+                            pxRect(px - 4, py - 28, 8, 5, '#38bdf8');
                         } else {
-                            ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
-                            ctx.lineWidth = 2;
-                            ctx.beginPath();
-                            ctx.moveTo(px, py - 18);
-                            ctx.lineTo(px + 12, py);
-                            ctx.lineTo(px, py + 18);
-                            ctx.lineTo(px - 12, py);
-                            ctx.closePath();
-                            ctx.stroke();
+                            pxRect(px - 10, py - 8, 20, 22, '#0284c7');
+                            pxRect(px - 6, py - 20, 12, 28, '#38bdf8');
+                            pxRect(px - 3, py - 26, 6, 12, '#bae6fd');
                         }
                     }
                 }
             }
+        }
+
+        function drawAmbientAtmosphere(mapData) {
+            ctx.save();
+            for (let i = 0; i < 24; i++) {
+                const seed = i * 97.31;
+                const sx = ((seed * 13.7 + elapsedTime * (12 + (i % 5) * 4)) % (canvas.width + 40)) - 20;
+                const sy = ((seed * 29.3 - elapsedTime * (mapData.propType === 'volcano' ? 28 : 14)) % (canvas.height + 40) + (canvas.height + 40)) % (canvas.height + 40) - 20;
+                const alpha = 0.25 + Math.sin(elapsedTime * 3 + i) * 0.15;
+
+                ctx.globalAlpha = Math.max(0.08, alpha);
+                if (mapData.propType === 'volcano') ctx.fillStyle = '#fb923c';
+                else if (mapData.propType === 'ice') ctx.fillStyle = '#e0f2fe';
+                else if (mapData.propType === 'swamp') ctx.fillStyle = '#a3e635';
+                else if (mapData.propType === 'eclipse') ctx.fillStyle = '#fb7185';
+                else if (mapData.propType === 'celestial') ctx.fillStyle = '#fde047';
+                else ctx.fillStyle = '#6ee7b7';
+
+                ctx.fillRect(Math.round(sx), Math.round(sy), 3, 3);
+            }
+
+            const grad = ctx.createRadialGradient(
+                canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * 0.35,
+                canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.72
+            );
+            grad.addColorStop(0, 'rgba(0,0,0,0)');
+            grad.addColorStop(1, 'rgba(2, 6, 23, 0.42)');
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.restore();
         }
 
         function render() {
@@ -2440,55 +2258,33 @@
                 ctx.stroke();
             }
 
-            // 4. Gems, Coins & Chests
+            // 4. Pixel Gems, Coins & Chests
             gems.forEach(g => {
+                const gx = Math.round(g.x);
+                const gy = Math.round(g.y);
                 if (g.isCoin) {
-                    ctx.fillStyle = '#facc15';
-                    ctx.strokeStyle = '#fef08a';
-                    ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    ctx.arc(g.x, g.y, 6, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.stroke();
+                    pxRect(gx - 5, gy - 6, 10, 12, '#ca8a04');
+                    pxRect(gx - 4, gy - 5, 8, 10, '#facc15');
+                    pxRect(gx - 1, gy - 3, 2, 6, '#fef9c3');
                 } else {
-                    ctx.fillStyle = '#38bdf8';
-                    ctx.beginPath();
-                    ctx.moveTo(g.x, g.y - 7);
-                    ctx.lineTo(g.x + 5, g.y);
-                    ctx.lineTo(g.x, g.y + 7);
-                    ctx.lineTo(g.x - 5, g.y);
-                    ctx.closePath();
-                    ctx.fill();
+                    pxRect(gx - 2, gy - 7, 4, 14, '#0284c7');
+                    pxRect(gx - 5, gy - 4, 10, 8, '#38bdf8');
+                    pxRect(gx - 2, gy - 3, 3, 4, '#e0f2fe');
                 }
             });
 
             chests.forEach(ch => {
-                ctx.fillStyle = '#d97706';
-                ctx.strokeStyle = '#fde047';
-                ctx.lineWidth = 2.5;
-                ctx.fillRect(ch.x - 14, ch.y - 11, 28, 22);
-                ctx.strokeRect(ch.x - 14, ch.y - 11, 28, 22);
+                const cx = Math.round(ch.x);
+                const cy = Math.round(ch.y);
+                pxRect(cx - 14, cy - 11, 28, 22, '#78350f');
+                pxRect(cx - 12, cy - 9, 24, 18, '#d97706');
+                pxRect(cx - 14, cy - 2, 28, 4, '#fde047');
+                pxRect(cx - 3, cy - 4, 6, 8, '#fef08a');
             });
 
-            // 5. Enemies
+            // 5. Pixel Enemies
             enemies.forEach(e => {
-                let outfit = { robe: '#ef4444', trim: '#fca5a5', skin: '#fecaca', hat: null };
-                if (e.type === 'tank') outfit = { robe: '#b91c1c', trim: '#fbbf24', skin: '#fca5a5', hat: '#7f1d1d' };
-                else if (e.type === 'dasher') outfit = { robe: '#334155', trim: '#f43f5e', skin: '#cbd5e1', hat: '#1e293b' };
-                else if (e.type === 'mage') outfit = { robe: '#7e22ce', trim: '#e879f9', skin: '#f3e8ff', hat: '#581c87' };
-                else if (e.isStageBoss) outfit = { robe: '#9f1239', trim: '#fde047', skin: '#ffe4e6', hat: '#f59e0b' };
-
-                drawHumanoid(e.x, e.y, e.radius, outfit, e.walkAnim || 0, true, e.hitFlash || 0);
-
-                // Enemy Mini HP Bar
-                if (e.hp < e.maxHp || e.isStageBoss) {
-                    const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
-                    const bw = e.isStageBoss ? 56 : 26;
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-                    ctx.fillRect(e.x - bw / 2, e.y - e.radius - 12, bw, 4);
-                    ctx.fillStyle = e.isStageBoss ? '#fbbf24' : '#f43f5e';
-                    ctx.fillRect(e.x - bw / 2, e.y - e.radius - 12, bw * pct, 4);
-                }
+                drawMonsterSprite(e.x, e.y, e.radius, e);
             });
 
             // 6. Player & Co-op Teammate
@@ -2500,24 +2296,24 @@
                 ctx.arc(p2.x, p2.y + 8, 22, 0, Math.PI * 2);
                 ctx.stroke();
 
-                drawHumanoid(p2.x, p2.y, 16, p2.outfit || HEROES[0].outfit, p2.walkAnim || 0, false, 0);
+                drawHeroSprite(p2.x, p2.y, 16, p2.heroId || 'mage', p2.outfit || HEROES[0].outfit, p2.walkAnim || 0, p2.facingX || 1);
 
                 ctx.font = 'bold 11px Kanit, sans-serif';
                 ctx.textAlign = 'center';
                 ctx.fillStyle = '#6ee7b7';
-                ctx.fillText(`🧑‍🤝‍🧑 ${p2.heroName || 'เพื่อนร่วมทีม'}`, p2.x, p2.y - 28);
+                ctx.fillText(`🧑‍🤝‍🧑 ${p2.heroName || 'เพื่อนร่วมทีม'}`, p2.x, p2.y - 32);
 
                 if (p2.titleText) {
                     ctx.font = '800 10px Kanit, sans-serif';
                     ctx.fillStyle = p2.titleColor || '#fde047';
-                    ctx.fillText(`« ${p2.titleText} »`, p2.x, p2.y - 40);
+                    ctx.fillText(`« ${p2.titleText} »`, p2.x, p2.y - 44);
                 }
 
                 const p2Pct = Math.max(0, Math.min(1, (p2.hp || 100) / (p2.maxHp || 100)));
                 ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-                ctx.fillRect(p2.x - 18, p2.y - 24, 36, 4);
+                ctx.fillRect(p2.x - 18, p2.y - 26, 36, 4);
                 ctx.fillStyle = '#34d399';
-                ctx.fillRect(p2.x - 18, p2.y - 24, 36 * p2Pct, 4);
+                ctx.fillRect(p2.x - 18, p2.y - 26, 36 * p2Pct, 4);
             }
 
             // Self Clarity Ring
@@ -2528,17 +2324,17 @@
             ctx.stroke();
 
             if (player.invuln <= 0 || Math.floor(player.invuln * 20) % 2 === 0) {
-                drawHumanoid(player.x, player.y, player.radius, player.outfit, player.walkAnim, false, 0);
+                drawHeroSprite(player.x, player.y, player.radius, saveData.selectedHero, player.outfit, player.walkAnim, player.facingX);
             }
 
             if (player.titleText) {
                 ctx.font = '800 11px Kanit, sans-serif';
                 ctx.textAlign = 'center';
                 ctx.fillStyle = player.titleColor || '#fde047';
-                ctx.fillText(`« ${player.titleText} »`, player.x, player.y - 28);
+                ctx.fillText(`« ${player.titleText} »`, player.x, player.y - 32);
             }
 
-            // 7. Orbiting Fire Orbs
+            // 7. Orbiting Pixel Fire Orbs
             const foLv = player.skills.fire_orb || 0;
             if (foLv > 0) {
                 const evo = !!player.evolved.fire_orb;
@@ -2548,31 +2344,28 @@
                 const rotSpeed = mythic ? 4.8 : evo ? 4.0 : 2.8;
                 for (let o = 0; o < count; o++) {
                     const ang = elapsedTime * rotSpeed + (o * Math.PI * 2) / count;
-                    const ox = player.x + Math.cos(ang) * orbitDist;
-                    const oy = player.y + Math.sin(ang) * orbitDist;
-                    ctx.fillStyle = mythic ? '#38bdf8' : '#fb923c';
-                    ctx.beginPath();
-                    ctx.arc(ox, oy, evo ? 11 : 8, 0, Math.PI * 2);
-                    ctx.fill();
+                    const ox = Math.round(player.x + Math.cos(ang) * orbitDist);
+                    const oy = Math.round(player.y + Math.sin(ang) * orbitDist);
+                    const sz = evo ? 16 : 12;
+                    pxRect(ox - sz / 2, oy - sz / 2, sz, sz, mythic ? '#0284c7' : '#ea580c');
+                    pxRect(ox - sz / 4, oy - sz / 4, sz / 2, sz / 2, mythic ? '#e0f2fe' : '#fef08a');
                 }
             }
 
-            // 8. Projectiles & Effects
+            // 8. Pixel Projectiles & Effects
             projectiles.forEach(p => {
-                ctx.fillStyle = p.color;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-                ctx.fill();
+                const px = Math.round(p.x);
+                const py = Math.round(p.y);
+                const r = Math.round(p.radius);
+                pxRect(px - r, py - r, r * 2, r * 2, p.color);
+                pxRect(px - Math.max(2, r - 3), py - Math.max(2, r - 3), Math.max(4, (r - 3) * 2), Math.max(4, (r - 3) * 2), '#ffffff');
             });
 
             enemyProjectiles.forEach(ep => {
-                ctx.fillStyle = '#c084fc';
-                ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                ctx.arc(ep.x, ep.y, ep.radius, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
+                const px = Math.round(ep.x);
+                const py = Math.round(ep.y);
+                pxRect(px - 6, py - 6, 12, 12, '#a855f7');
+                pxRect(px - 3, py - 3, 6, 6, '#f0abfc');
             });
 
             particles.forEach(pt => {
@@ -2593,13 +2386,15 @@
                 }
             });
 
-            // 9. Floating Texts
+            // 9. Retro Pixel Damage Popups
             floatingTexts.forEach(ft => {
                 ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-                ctx.font = ft.big ? '900 15px Kanit, sans-serif' : '700 12px Kanit, sans-serif';
+                ctx.font = ft.big ? '900 15px Kanit, sans-serif' : '800 12px Kanit, sans-serif';
                 ctx.textAlign = 'center';
+                ctx.fillStyle = '#090d16';
+                ctx.fillText(ft.text, Math.round(ft.x) + 2, Math.round(ft.y) + 2);
                 ctx.fillStyle = ft.color;
-                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
                 ctx.globalAlpha = 1;
             });
 
@@ -2624,12 +2419,13 @@
                     ctx.fillText('P2', indX, indY + 3);
                 }
             }
+
+            // 11. Ambient Particles & Cinematic Vignette
+            drawAmbientAtmosphere(activeMap);
         }
 
         // ==========================================
-        // 12. BUTTON EVENT LISTENERS & SINGLE LOOP
-        // ==========================================
-        // 1.5 BILINGUAL SUPPORT (THAI / ENGLISH)
+        // 11.5 BILINGUAL SUPPORT (THAI / ENGLISH)
         // ==========================================
         let currentLang = 'th';
         const I18N = {
