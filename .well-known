@@ -1,1 +1,9 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.plahitoshi_source.twa",
+        "sha256_cert_fingerprints": ["50:DC:E7:22:9E:75:2A:E9:DE:C5:22:6F:7B:41:FE:E4:E9:7F:C6:E0:BD:39:B7:43:82:5E:48:58:1C:5C:D4:EF"]
+      }
+    }]
 
